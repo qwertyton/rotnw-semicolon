@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+build/
+standalone/build/
+standalone/data/
+.venv/

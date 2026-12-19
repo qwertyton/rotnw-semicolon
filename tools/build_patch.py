@@ -1,0 +1,415 @@
+"""Build the Boss Presets Absorb-plan patch and Apocalypse Auto bridge.
+
+Inputs:
+  * the currently installed Main.lua bundle (BetterRTNW loader bundle)
+  * src/boss_presets.lua (Boss Presets feature with the Absorb planner)
+  * src/bridge.lua
+
+Outputs:
+  * dist/BRTNW_Main.bundle   - ready to install over the game's loader bundle
+  * dist/patch.json          - target path and hashes for the installer
+  * build/wrapper.luac       - the generated bridge chunk (for inspection)
+
+The Boss Presets feature prototype is replaced inside the outer BetterRTNW
+loader chunk. The bridge is inserted in place of the embedded original Main.lua
+bytecode, so the existing BetterRTNW loader, catalog and all other features
+stay intact.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from UnityPy.files.SerializedFile import SerializedFile
+from UnityPy.streams import EndianBinaryReader
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import luac54dump  # noqa: E402
+from odin_bundle import _dump_size, _read_size, read_bundle, write_bundle  # noqa: E402
+
+DEFAULT_BUNDLE = Path(
+    r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea\Ragnarok The New World"
+    r"\v6\roworld\game_Data\PersistentData\Remote\0b"
+    r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
+)
+TARGET_IN_GAME = Path(
+    r"Ragnarok The New World\v6\roworld\game_Data\PersistentData\Remote\0b"
+    r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
+)
+TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
+FEATURE_VERSION = "0.4.6"
+BOSS_PRESETS_PROTO_INDEX = 40
+BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
+BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"
+
+# BetterRTNW v0.1.37 SEA loader that this patch is built against.
+KNOWN_BASE_BUNDLE_SHA256 = "BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F"
+# Earlier patched bundles produced by this project that may still be installed.
+LEGACY_PATCHED_BUNDLE_SHA256 = [
+    "254718942528803B50FDEC416C513A0F6542AFFA8F0CE46C0C83DC1DC4EF3183",
+    "F38568DB38EA09904895FD4B4DD860D7DFEE32E1D905C74E6CD5140A78A5AF4F",
+    "1957D3E629C071372C7B60EBF84A3F62DD24263AFFD512D26406CF55F4F77453",
+    "553E5C3CD6A325174419992DA2591090128E71E62D8C5419C9C881BF99D9CA35",
+    "8488FBB6374BBED09282D1ED1C51B6141E5EF09C0B7FF07E28D58C5C10531088",
+    "72923D52862900665472B0D1FD90E0FA7E4AA3713ADB5D863545160A4C3B6A87",
+    "8C5E7070A9F80D336C30CD63BB21896B3CB82375E5284D39AAF28F75D7D13CF9",
+    "0D3418953CE332CD598C9293094AA5EDCF78E4811879D8A7BE609B0E9D2F79E6",
+]
+BASE_BACKUP_CANDIDATES = [
+    Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
+    / "BRTNW-Absorb-After-Boss"
+    / "base-BRTNW_Main.bundle",
+    Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
+    / "BetterRTNW"
+    / "absorb-after-boss-preset"
+    / "base-BRTNW_Main.bundle",
+]
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest().upper()
+
+
+def resolve_base_bundle(arg: str | None) -> Path:
+    if arg:
+        return Path(arg)
+    if DEFAULT_BUNDLE.exists() and sha256(DEFAULT_BUNDLE.read_bytes()) == KNOWN_BASE_BUNDLE_SHA256:
+        return DEFAULT_BUNDLE
+    for candidate in BASE_BACKUP_CANDIDATES:
+        if candidate.exists() and sha256(candidate.read_bytes()) == KNOWN_BASE_BUNDLE_SHA256:
+            return candidate
+    if DEFAULT_BUNDLE.exists():
+        digest = sha256(DEFAULT_BUNDLE.read_bytes())
+        raise RuntimeError(
+            f"the installed loader hash is {digest}, not the known original base bundle. "
+            "Refusing to wrap a loader that may already be patched. Restore the base backup "
+            "or pass the original base bundle path explicitly."
+        )
+    raise RuntimeError(
+        f"no original base bundle found. Pass the base bundle path explicitly "
+        f"(known backups checked: {', '.join(str(p) for p in BASE_BACKUP_CANDIDATES)})"
+    )
+
+
+def lua_literal(data: bytes) -> str:
+    return "".join(f"\\x{byte:02x}" for byte in data)
+
+
+def lua544_python() -> Path:
+    """Return the Python that has Lupa 1.11 (Lua 5.4.4)."""
+    configured = os.environ.get("RTNW_LUA544_PYTHON")
+    candidates = [
+        Path(configured) if configured else None,
+        ROOT.parent / "tools" / "py310" / "python" / "python.exe",
+    ]
+    for candidate in candidates:
+        if candidate is not None and candidate.exists():
+            return candidate
+    raise RuntimeError(
+        "Python 3.10 with Lupa 1.11 (Lua 5.4.4) was not found. "
+        "Set RTNW_LUA544_PYTHON to a compatible python.exe; stock Lua 5.4.8 "
+        "bytecode does not execute correctly in the game's renumbered VM."
+    )
+
+
+def compile_wrapper(original_main: bytes) -> bytes:
+    bridge_source = (ROOT / "src" / "bridge.lua").read_text(encoding="utf-8")
+    marker = "\nreturn install\n"
+    if not bridge_source.endswith(marker):
+        raise RuntimeError("bridge.lua must end with 'return install'")
+    bridge_source = bridge_source[: -len(marker)]
+
+    source = (
+        bridge_source
+        + "\n\n"
+        + "local brtnwOriginalMainBytes = \""
+        + lua_literal(original_main)
+        + "\"\n"
+        + "local brtnwOriginalMainChunk, brtnwOriginalMainError = load("
+        + "brtnwOriginalMainBytes, \"@Main\", \"b\")\n"
+        + "if not brtnwOriginalMainChunk then error(brtnwOriginalMainError) end\n"
+        + "local brtnwOriginalMainResults = table.pack(brtnwOriginalMainChunk(...))\n"
+        + "install()\n"
+        + "return table.unpack(brtnwOriginalMainResults, 1, brtnwOriginalMainResults.n)\n"
+    )
+
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    source_path = build / "wrapper.lua"
+    stock_path = build / "wrapper.stock.luac"
+    source_path.write_text(source, encoding="utf-8")
+
+    helper = Path(__file__).resolve().with_name("compile_lua544.py")
+    result = subprocess.run(
+        [str(lua544_python()), str(helper), str(source_path), str(stock_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Lua 5.4.4 compile failed:\n" + result.stdout + "\n" + result.stderr
+        )
+
+    stock = stock_path.read_bytes()
+    # The game's ToLua# VM runs Lua 5.4.4 with a rotated opcode enum.
+    bytecode = luac54dump.stock_to_game_bytecode(stock)
+    if original_main not in bytecode:
+        raise RuntimeError("compiled wrapper does not contain the original Main chunk")
+    return bytecode
+
+
+def validate_lua_chunk(chunk: bytes) -> None:
+    # Structural validation. The game VM-specific load is checked separately.
+    try:
+        luac54dump.parse(chunk)
+    except Exception as error:
+        raise RuntimeError(f"invalid Lua 5.4 chunk: {error}") from error
+
+
+def proto_has_string(proto, marker: bytes) -> bool:
+    for tag, value in proto.constants:
+        if tag == 4 and isinstance(value, (bytes, bytearray)) and marker in value:
+            return True
+    return any(proto_has_string(child, marker) for child in proto.protos)
+
+
+def compile_boss_presets_proto() -> bytes:
+    """Compile the modified Boss Presets feature as a game-VM function proto."""
+    if not BOSS_PRESETS_SOURCE.is_file():
+        raise RuntimeError(f"missing Boss Presets source: {BOSS_PRESETS_SOURCE}")
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    stock_path = build / "boss_presets.stock.luac"
+    helper = Path(__file__).resolve().with_name("compile_lua544.py")
+    result = subprocess.run(
+        [str(lua544_python()), str(helper), str(BOSS_PRESETS_SOURCE), str(stock_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Boss Presets compile failed:\n" + result.stdout + "\n" + result.stderr
+        )
+
+    stock = stock_path.read_bytes()
+    stock_chunk = luac54dump.parse(stock)
+    if len(stock_chunk.main.proto_ranges) != 1:
+        raise RuntimeError(
+            "Boss Presets source must compile to one top-level BRTNW.Define closure, "
+            f"found {len(stock_chunk.main.proto_ranges)}"
+        )
+    child_proto = stock_chunk.main.protos[0]
+    if not proto_has_string(child_proto, BOSS_PRESETS_MARKER):
+        raise RuntimeError("compiled Boss Presets closure is missing its store marker")
+    if not proto_has_string(child_proto, b"Absorb Plan"):
+        raise RuntimeError("compiled Boss Presets closure is missing the Absorb planner UI")
+
+    start, end = stock_chunk.main.proto_ranges[0]
+    game_chunk = luac54dump.stock_to_game_bytecode(stock)
+    proto = game_chunk[start:end]
+    (build / "boss_presets.luac").write_bytes(game_chunk)
+    (build / "boss_presets_proto.luac").write_bytes(proto)
+    return proto
+
+
+def replace_outer_proto(
+    outer: bytes, proto_index: int, new_proto: bytes, marker: bytes
+) -> bytes:
+    """Replace one top-level child proto of the outer loader chunk."""
+    chunk = luac54dump.parse(outer)
+    if proto_index < 0 or proto_index >= len(chunk.main.protos):
+        raise RuntimeError(
+            f"outer loader has no top-level proto {proto_index} "
+            f"(found {len(chunk.main.protos)})"
+        )
+    original_proto = chunk.main.protos[proto_index]
+    if not proto_has_string(original_proto, marker):
+        raise RuntimeError(
+            f"outer loader proto {proto_index} does not look like Boss Presets "
+            f"(missing {marker!r})"
+        )
+    start, end = chunk.main.proto_ranges[proto_index]
+    patched = outer[:start] + new_proto + outer[end:]
+    check = luac54dump.parse(patched)
+    if len(check.main.protos) != len(chunk.main.protos):
+        raise RuntimeError("patched outer loader changed its prototype count")
+    if not proto_has_string(check.main.protos[proto_index], marker):
+        raise RuntimeError("patched Boss Presets proto lost its store marker")
+    if not proto_has_string(check.main.protos[proto_index], b"Absorb Plan"):
+        raise RuntimeError("patched Boss Presets proto lost its Absorb planner UI")
+    return patched
+
+
+def find_embedded_main(outer: bytes) -> tuple[int, int, int, bytes]:
+    """Find the long-string constant that holds the original Main.lua chunk."""
+    marker = b"\x1bLuaT"
+    found = []
+    search = 0
+    while True:
+        pos = outer.find(marker, search)
+        if pos < 0:
+            break
+        search = pos + 1
+        for tag_pos in range(max(0, pos - 12), pos - 2):
+            if outer[tag_pos] not in (0x04, 0x14):
+                continue
+            try:
+                size, end = _read_size(outer, tag_pos + 1)
+            except ValueError:
+                continue
+            if end != pos:
+                continue
+            length = size - 1
+            if length < 100 or pos + length > len(outer):
+                continue
+            candidate = outer[pos:pos + length]
+            if not candidate.startswith(marker):
+                continue
+            if b"@Main.lua" not in candidate[:128]:
+                continue
+            found.append((tag_pos, pos, length, candidate))
+    if len(found) != 1:
+        raise RuntimeError(f"expected one embedded Main.lua chunk, found {len(found)}")
+    return found[0]
+
+
+def replace_embedded_main(outer: bytes, original_main: bytes, wrapper: bytes) -> bytes:
+    tag_pos, pos, length, old = find_embedded_main(outer)
+    if old != original_main:
+        raise RuntimeError("embedded Main.lua chunk does not match the expected bytes")
+    new_constant = b"\x14" + _dump_size(len(wrapper) + 1) + wrapper
+    patched = outer[:tag_pos] + new_constant + outer[pos + length:]
+    validate_lua_chunk(patched)
+    # The embedded original must still be present inside the wrapper.
+    if old not in patched:
+        raise RuntimeError("original Main.lua chunk disappeared from patched loader")
+    return patched
+
+
+def get_main_textasset(serialized: bytes):
+    sf = SerializedFile(EndianBinaryReader(serialized))
+    matches = []
+    for object_id, obj in sf.objects.items():
+        if obj.type.name != "TextAsset":
+            continue
+        name = getattr(obj.read(), "m_Name", None)
+        if name == "Main.lua":
+            matches.append((object_id, obj))
+    if len(matches) != 1:
+        raise RuntimeError(f"expected one Main.lua TextAsset, found {len(matches)}")
+    return sf, matches[0]
+
+
+def patch_serialized(serialized: bytes, new_script: bytes) -> bytes:
+    sf, (object_id, obj) = get_main_textasset(serialized)
+    raw = obj.get_raw_data()
+    name_len = int.from_bytes(raw[0:4], "little")
+    pos = 4 + name_len
+    script_len = int.from_bytes(raw[pos:pos + 4], "little")
+    old_script = raw[pos + 4:pos + 4 + script_len]
+    if raw[pos + 4 + script_len:] != b"":
+        raise RuntimeError("unexpected trailing TextAsset fields")
+    new_raw = raw[:pos] + len(new_script).to_bytes(4, "little") + new_script
+    # Unity aligns TextAsset object data to four bytes. Without this, the
+    # trailing string padding is missing and readers overrun the object.
+    new_raw += b"\0" * ((4 - len(new_raw) % 4) % 4)
+    obj.set_raw_data(new_raw)
+    patched = sf.save()
+    # Verify before writing.
+    sf2, (_, obj2) = get_main_textasset(patched)
+    raw2 = obj2.get_raw_data()
+    script_len2 = int.from_bytes(raw2[pos:pos + 4], "little")
+    if raw2[pos + 4:pos + 4 + script_len2] != new_script:
+        raise RuntimeError("patched SerializedFile does not contain the new Main.lua")
+    return patched
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    base_bundle_path = resolve_base_bundle(args[0] if args else None)
+    print(f"base bundle: {base_bundle_path}")
+    dist = ROOT / "dist"
+    build = ROOT / "build"
+    dist.mkdir(exist_ok=True)
+    build.mkdir(exist_ok=True)
+
+    base_bundle = read_bundle(base_bundle_path)
+    if len(base_bundle.nodes) != 1:
+        raise RuntimeError("base bundle does not have one node")
+    base_serialized = base_bundle.data
+
+    sf, (_, main_asset) = get_main_textasset(base_serialized)
+    raw = main_asset.get_raw_data()
+    name_len = int.from_bytes(raw[0:4], "little")
+    pos = 4 + name_len
+    script_len = int.from_bytes(raw[pos:pos + 4], "little")
+    outer = raw[pos + 4:pos + 4 + script_len]
+    if not outer.startswith(b"\x1bLuaT"):
+        raise RuntimeError("Main.lua TextAsset is not Lua 5.4 bytecode")
+
+    tag_pos, pos_main, length, original_main = find_embedded_main(outer)
+    print(f"found embedded Main.lua at {pos_main}, length {length}")
+    print(f"outer loader bytes: {len(outer)}")
+
+    boss_proto = compile_boss_presets_proto()
+    feature_outer = replace_outer_proto(
+        outer, BOSS_PRESETS_PROTO_INDEX, boss_proto, BOSS_PRESETS_MARKER
+    )
+    print(
+        f"patched Boss Presets proto {BOSS_PRESETS_PROTO_INDEX}: "
+        f"{len(boss_proto)} bytes, outer now {len(feature_outer)} bytes"
+    )
+
+    wrapper = compile_wrapper(original_main)
+    validate_lua_chunk(wrapper)
+    print(f"compiled bridge bytes: {len(wrapper)}")
+
+    patched_outer = replace_embedded_main(feature_outer, original_main, wrapper)
+    patched_serialized = patch_serialized(base_serialized, patched_outer)
+
+    out_bundle = dist / "BRTNW_Main.bundle"
+    write_bundle(base_bundle, patched_serialized, out_bundle)
+    rebuilt = read_bundle(out_bundle)
+    if rebuilt.data != patched_serialized:
+        raise RuntimeError("repacked bundle data mismatch")
+    print(f"wrote {out_bundle} ({out_bundle.stat().st_size} bytes)")
+
+    (build / "wrapper.luac").write_bytes(wrapper)
+    (build / "outer-main.luac").write_bytes(patched_outer)
+    (build / "serialized.bin").write_bytes(patched_serialized)
+
+    metadata = {
+        "name": "absorb-after-boss-preset",
+        "featureVersion": FEATURE_VERSION,
+        "targetGameRoot": str(TARGET_GAME_ROOT),
+        "targetRelativePath": str(TARGET_IN_GAME),
+        "baseBundleSha256": sha256(base_bundle_path.read_bytes()),
+        "baseBundleSize": base_bundle_path.stat().st_size,
+        "legacyPatchedBundleSha256": LEGACY_PATCHED_BUNDLE_SHA256,
+        "baseOuterSha256": sha256(outer),
+        "originalMainSha256": sha256(original_main),
+        "bossPresetsProtoIndex": BOSS_PRESETS_PROTO_INDEX,
+        "bossPresetsSourceSha256": sha256(BOSS_PRESETS_SOURCE.read_bytes()),
+        "bossPresetsProtoSha256": sha256(boss_proto),
+        "bossPresetsProtoSize": len(boss_proto),
+        "wrapperSha256": sha256(wrapper),
+        "patchedOuterSha256": sha256(patched_outer),
+        "patchedBundleSha256": sha256(out_bundle.read_bytes()),
+        "patchedBundleSize": out_bundle.stat().st_size,
+        "originalMainSize": len(original_main),
+        "wrapperSize": len(wrapper),
+    }
+    (dist / "patch.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    print(json.dumps(metadata, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
