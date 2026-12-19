@@ -37,12 +37,12 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 5. กด Apply ในหน้า Boss Presets ระบบจะโอน traits ตาม Absorb Plan (หรือแผน Apocalypse Auto ของ scheme ปัจจุบันถ้าไม่ได้ตั้ง) โดยไม่ต้องเปิดหน้า Apocalypse Absorb
 
 เมนูในโปรแกรม
-  1 = ติดตั้ง / อัปเกรดเป็นรุ่นนี้
-  2 = ตรวจสอบ / อัปเดตออนไลน์จาก GitHub
-  3 = ถอนการติดตั้ง คืน BetterRTNW loader เดิม
-  4 = เปลี่ยนโฟลเดอร์เกม (ถ้าหาเกมไม่เจออัตโนมัติ)
-  5 = ตรวจสอบสถานะและ SHA-256 แบบละเอียด
-  0 = ออก
+  1 = Install / update to this version
+  2 = Check / install online update from GitHub
+  3 = Uninstall (restore original loader)
+  4 = Change game folder
+  5 = Detailed status and verification
+  0 = Exit
 
 --------------------------------------------------------------------
 โฟลเดอร์เกม

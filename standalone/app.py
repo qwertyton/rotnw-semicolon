@@ -25,7 +25,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-APP_VERSION = "0.4.6"
+APP_VERSION = "0.4.7"
 APP_TITLE = "rotnw-semicolon"
 BUNDLE_FILENAME = "BRTNW_Main.bundle"
 BASE_BACKUP_FILENAME = "base-BRTNW_Main.bundle"
@@ -74,17 +74,17 @@ def data_dir() -> Path:
 def load_meta() -> dict:
     path = data_dir() / "patch.json"
     if not path.is_file():
-        raise AppError(f"ไม่พบไฟล์ข้อมูล patch.json ภายในโปรแกรม: {path}")
+        raise AppError(f"Missing embedded patch.json data file: {path}")
     try:
         meta = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise AppError(f"อ่าน patch.json ไม่สำเร็จ: {exc}") from exc
+        raise AppError(f"Failed to read patch.json: {exc}") from exc
     if not isinstance(meta, dict):
-        raise AppError("patch.json มีรูปแบบไม่ถูกต้อง")
+        raise AppError("patch.json has an invalid format")
     required = ("targetRelativePath", "baseBundleSha256", "patchedBundleSha256")
     for key in required:
         if not meta.get(key):
-            raise AppError(f"patch.json ขาดข้อมูล {key}")
+            raise AppError(f"patch.json is missing field {key}")
     meta["baseBundleSha256"] = str(meta["baseBundleSha256"]).upper()
     meta["patchedBundleSha256"] = str(meta["patchedBundleSha256"]).upper()
     meta["legacyPatchedBundleSha256"] = [str(x).upper() for x in meta.get("legacyPatchedBundleSha256", [])]
@@ -94,14 +94,14 @@ def load_meta() -> dict:
 def embedded_bundle(meta: dict) -> bytes:
     path = data_dir() / BUNDLE_FILENAME
     if not path.is_file():
-        raise AppError(f"ไม่พบไฟล์ {BUNDLE_FILENAME} ภายในโปรแกรม: {path}")
+        raise AppError(f"Missing embedded {BUNDLE_FILENAME} file: {path}")
     data = path.read_bytes()
     digest = sha256_bytes(data).upper()
     expected = meta["patchedBundleSha256"]
     if digest != expected:
         raise AppError(
-            "ไฟล์ BRTNW_Main.bundle ภายในโปรแกรมไม่ตรงกับ patch.json\n"
-            f"คาดหวัง: {expected}\nพบ:      {digest}"
+            "Embedded BRTNW_Main.bundle does not match patch.json\n"
+            f"Expected: {expected}\nFound:    {digest}"
         )
     return data
 
@@ -134,8 +134,8 @@ def write_atomic(path: Path, data: bytes) -> None:
         os.replace(temp, path)
     except OSError as exc:
         raise AppError(
-            f"เขียนไฟล์ไม่สำเร็จ: {path}\n{exc}\n"
-            "ถ้าเกมเปิดอยู่ ให้ปิดเกมให้สนิทแล้วลองอีกครั้ง"
+            f"Failed to write file: {path}\n{exc}\n"
+            "If the game is running, close it completely and try again."
         ) from exc
     finally:
         try:
@@ -237,7 +237,7 @@ def path_variants(meta: dict, root_name: str) -> list[list[str]]:
 def normalize_root(raw: str, meta: dict) -> Path:
     text = raw.strip().strip('"').strip("'")
     if not text:
-        raise AppError("กรุณาระบุโฟลเดอร์เกม")
+        raise AppError("Please specify the game folder.")
     path = Path(os.path.expandvars(os.path.expanduser(text)))
     if path.is_file():
         parts = list(PureWindowsPath(meta["targetRelativePath"]).parts)
@@ -254,16 +254,16 @@ def target_candidates(root: Path, meta: dict) -> list[Path]:
 
 def locate_target(root: Path, meta: dict) -> Path:
     if not root.exists():
-        raise AppError(f"ไม่พบโฟลเดอร์เกม: {root}")
+        raise AppError(f"Game folder not found: {root}")
     candidates = target_candidates(root, meta)
     for candidate in candidates:
         if candidate.is_file():
             return candidate
     searched = "\n".join(f"  - {candidate}" for candidate in candidates)
     raise AppError(
-        "ไม่พบไฟล์ loader ของ BetterRTNW ในโฟลเดอร์เกมนี้\n"
-        f"โฟลเดอร์ที่ตรวจ: {root}\nไฟล์ที่ค้นหา:\n{searched}\n"
-        "ตรวจสอบว่าติดตั้ง BetterRTNW และเลือกโฟลเดอร์เกมถูกต้อง"
+        "Could not find the BetterRTNW loader in this game folder.\n"
+        f"Checked folder: {root}\nFiles searched:\n{searched}\n"
+        "Make sure BetterRTNW is installed and the game folder is correct."
     )
 
 
@@ -295,12 +295,12 @@ def classify_digest(digest: str, meta: dict) -> str:
 
 def kind_label(kind: str, meta: dict) -> str:
     if kind == "base":
-        return "BetterRTNW loader เดิม (ยังไม่ได้ติดตั้ง Absorb After Boss)"
+        return "Original BetterRTNW loader (Absorb After Boss not installed)"
     if kind == "patched":
-        return f"ติดตั้ง Absorb After Boss รุ่นนี้แล้ว (v{meta.get('featureVersion', APP_VERSION)})"
+        return f"Absorb After Boss installed (v{meta.get('featureVersion', APP_VERSION)})"
     if kind == "legacy":
-        return "ติดตั้งรุ่นเก่ากว่า (ควรอัปเกรดเป็นรุ่นนี้)"
-    return "ไม่รู้จัก loader นี้ (อาจถูกแก้โดยโปรแกรมอื่น)"
+        return "Older Absorb After Boss version installed (upgrade recommended)"
+    return "Unknown loader (may have been modified by another program)"
 
 
 def verify_backup_file(path: Path, meta: dict) -> bool:
@@ -327,26 +327,26 @@ def ensure_base_backup(meta: dict, target: Path, target_digest: str) -> Path:
         if existing.resolve() != destination.resolve():
             data = existing.read_bytes()
             if sha256_bytes(data) != expected:
-                raise AppError("ไฟล์สำรอง loader เดิมเสียหาย ไม่สามารถคัดลอกได้")
+                raise AppError("Original loader backup is corrupted and cannot be copied.")
             write_atomic(destination, data)
             if not verify_backup_file(destination, meta):
-                raise AppError("ตรวจสอบไฟล์สำรอง loader เดิมหลังคัดลอกไม่ผ่าน")
-            print(f"ใช้ไฟล์สำรองเดิมจาก: {existing}")
-            print(f"คัดลอกไฟล์สำรองไปที่: {destination}")
+                raise AppError("Original loader backup verification failed after copying.")
+            print(f"Using existing backup from: {existing}")
+            print(f"Copied backup to: {destination}")
         return destination
     if target_digest == expected:
         data = target.read_bytes()
         if sha256_bytes(data) != expected:
-            raise AppError("อ่าน loader เดิมได้ข้อมูลไม่ตรงกับ SHA-256 ที่คาดไว้")
+            raise AppError("Original loader data does not match the expected SHA-256.")
         write_atomic(destination, data)
         if not verify_backup_file(destination, meta):
-            raise AppError("ตรวจสอบไฟล์สำรอง loader เดิมหลังสร้างไม่ผ่าน")
+            raise AppError("Original loader backup verification failed after creation.")
         return destination
     raise AppError(
-        "ไม่พบไฟล์สำรอง BetterRTNW loader เดิมที่ถูกต้อง จึงไม่สามารถอัปเกรดหรือคืนค่าได้อย่างปลอดภัย\n"
-        f"ตำแหน่งที่ค้นหา:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}\n"
-        "اگرเคยติดตั้งรุ่นเก่าไว้ ให้ใช้ตัวถอนการติดตั้งของรุ่นเก่าเพื่อคืน loader เดิมก่อน "
-        "แล้วจึงติดตั้งรุ่นนี้ใหม่"
+        "No valid original BetterRTNW loader backup was found, so it is not safe to upgrade or restore.\n"
+        f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}\n"
+        "If an older version was installed, use its uninstaller to restore the original loader first, "
+        "then install this version again."
     )
 
 
@@ -390,8 +390,8 @@ def ensure_game_closed(allow_running: bool = False) -> None:
     processes = running_game_processes()
     if processes and not allow_running:
         raise AppError(
-            "ตรวจพบโปรแกรมเกมกำลังทำงาน: " + ", ".join(processes) + "\n"
-            "กรุณาบันทึกเกมและปิดเกมให้สนิทก่อนติดตั้ง/ถอนการติดตั้ง แล้วลองอีกครั้ง"
+            "Game process is running: " + ", ".join(processes) + "\n"
+            "Save your game and close it completely before installing or uninstalling, then try again."
         )
 
 
@@ -408,10 +408,10 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
     kind = classify_digest(target_digest, meta)
     patched_hash = meta["patchedBundleSha256"]
 
-    print(f"โฟลเดอร์เกม: {root}")
-    print(f"ไฟล์ loader: {target}")
-    print(f"SHA-256 ปัจจุบัน: {target_digest}")
-    print(f"สถานะ: {kind_label(kind, meta)}")
+    print(f"Game folder: {root}")
+    print(f"Loader file: {target}")
+    print(f"Current SHA-256: {target_digest}")
+    print(f"Status: {kind_label(kind, meta)}")
 
     if kind == "patched":
         backup = find_valid_base_backup(meta)
@@ -419,18 +419,18 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
         state["gameRoot"] = str(root)
         state.setdefault("lastInstall", {})
         save_state(state)
-        print("\nติดตั้งรุ่นนี้อยู่แล้ว ไม่มีการเปลี่ยนไฟล์")
+        print("\nThis version is already installed; no files changed.")
         if backup is None:
-            print("[คำเตือน] ไม่พบไฟล์สำรอง loader เดิมสำหรับถอนการติดตั้ง")
+            print("[Warning] Original loader backup not found for uninstalling.")
         else:
-            print(f"ไฟล์สำรอง loader เดิม: {backup}")
+            print(f"Original loader backup: {backup}")
         return 0
 
     if kind == "unknown":
         raise AppError(
-            "loader ที่ติดตั้งอยู่ไม่ตรงกับรุ่นที่โปรแกรมนี้รู้จัก จึงไม่เขียนทับ\n"
-            f"SHA-256 ที่พบ: {target_digest}\n"
-            f"SHA-256 ของ loader เดิมที่รู้จัก: {meta['baseBundleSha256']}"
+            "Installed loader does not match any known version; refusing to overwrite.\n"
+            f"SHA-256 found:   {target_digest}\n"
+            f"Known base SHA-256: {meta['baseBundleSha256']}"
         )
 
     ensure_game_closed(allow_running)
@@ -445,8 +445,8 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
         except Exception:
             pass
         raise AppError(
-            "ตรวจสอบ SHA-256 หลังติดตั้งไม่ผ่าน ระบบได้พยายามคืนไฟล์ loader เดิมแล้ว\n"
-            f"คาดหวัง: {patched_hash}\nพบ:      {new_digest}"
+            "SHA-256 verification after install failed; attempted to restore the original loader.\n"
+            f"Expected: {patched_hash}\nFound:    {new_digest}"
         )
 
     state = load_state()
@@ -461,20 +461,20 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
     }
     save_state(state)
 
-    print("\nติดตั้งสำเร็จ: " + APP_TITLE + f" v{APP_VERSION}")
+    print("\nInstalled successfully: " + APP_TITLE + f" v{APP_VERSION}")
     if previous_kind == "legacy":
-        print("อัปเกรดจากรุ่นเก่าเรียบร้อย โดยใช้ไฟล์สำรอง loader เดิมที่มีอยู่")
-    print(f"ติดตั้งไปที่: {target}")
-    print(f"SHA-256 ใหม่: {new_digest}")
-    print(f"ไฟล์สำรอง loader เดิม: {backup}")
-    print("\nขั้นตอนต่อไป:")
-    print("  1. ถ้าเกมเปิดอยู่ ให้ปิดเกมให้สนิทแล้วเปิดใหม่")
-    print("  2. กด Apply ใน Boss Presets ได้ตามปกติ ระบบจะโอน traits ของ Apocalypse Auto")
-    print("     ให้อัตโนมัติแบบเงียบ ๆ โดยไม่ต้องเปิดหน้า Apocalypse Absorb")
-    print("     ถ้าตั้ง Absorb Plan ไว้สำหรับ Boss Preset นั้น จะใช้แผนการโอนของ Boss Preset นั้น")
-    print("     กับ Sky scheme ปัจจุบัน (ไม่สลับ scheme) ถ้าไม่ได้ตั้ง จะใช้แผนของ scheme ปัจจุบัน")
-    print("     และไม่เปลี่ยนโหมดโจมตี 6/6a")
-    print("  3. ตรวจสอบ log ได้ที่ BRTNW_loader.log โดยค้นหาคำว่า BOSS_PRESETS_ABSORB")
+        print("Upgraded from an older version using the existing original loader backup.")
+    print(f"Installed to: {target}")
+    print(f"New SHA-256: {new_digest}")
+    print(f"Original loader backup: {backup}")
+    print("\nNext steps:")
+    print("  1. If the game is open, close it completely and reopen it.")
+    print("  2. Press Apply in Boss Presets as usual; Apocalypse Auto traits will be transferred")
+    print("     silently in the background without opening the Apocalypse Absorb page.")
+    print("     If that Boss Preset has an Absorb Plan, its transfer plan is used")
+    print("     on the current Sky scheme (no scheme switching). Otherwise the current scheme's plan is used")
+    print("     and attack mode 6/6a is not changed.")
+    print("  3. Check BRTNW_loader.log and search for BOSS_PRESETS_ABSORB.")
     return 0
 
 
@@ -484,37 +484,37 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
     target_digest = sha256_file(target)
     kind = classify_digest(target_digest, meta)
 
-    print(f"โฟลเดอร์เกม: {root}")
-    print(f"ไฟล์ loader: {target}")
-    print(f"สถานะ: {kind_label(kind, meta)}")
+    print(f"Game folder: {root}")
+    print(f"Loader file: {target}")
+    print(f"Status: {kind_label(kind, meta)}")
 
     if kind == "base":
-        print("\nloader เป็นของ BetterRTNW เดิมอยู่แล้ว ไม่ต้องคืนค่า")
+        print("\nLoader is already the original BetterRTNW loader; nothing to restore.")
         return 0
     if kind == "unknown":
         raise AppError(
-            "loader ที่ติดตั้งอยู่ไม่ตรงกับรุ่นที่โปรแกรมนี้รู้จัก จึงไม่คืนทับ\n"
-            f"SHA-256 ที่พบ: {target_digest}"
+            "Installed loader does not match any known version; refusing to restore over it.\n"
+            f"SHA-256 found: {target_digest}"
         )
 
     backup = find_valid_base_backup(meta)
     if backup is None:
         raise AppError(
-            "ไม่พบไฟล์สำรอง BetterRTNW loader เดิมที่ถูกต้อง จึงไม่สามารถคืนค่าได้อย่างปลอดภัย\n"
-            f"ตำแหน่งที่ค้นหา:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}"
+            "No valid original BetterRTNW loader backup was found, so it is not safe to restore.\n"
+            f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}"
         )
 
     backup_data = backup.read_bytes()
     if sha256_bytes(backup_data) != meta["baseBundleSha256"]:
-        raise AppError("ไฟล์สำรอง loader เดิมเสียหาย จึงไม่คืนค่า")
+        raise AppError("Original loader backup is corrupted; refusing to restore.")
 
     ensure_game_closed(allow_running)
     write_atomic(target, backup_data)
     restored_digest = sha256_file(target)
     if restored_digest != meta["baseBundleSha256"]:
         raise AppError(
-            "ตรวจสอบ SHA-256 หลังคืนค่าไม่ผ่าน\n"
-            f"คาดหวัง: {meta['baseBundleSha256']}\nพบ:      {restored_digest}"
+            "SHA-256 verification after restore failed.\n"
+            f"Expected: {meta['baseBundleSha256']}\nFound:    {restored_digest}"
         )
 
     state = load_state()
@@ -522,10 +522,10 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
     state.pop("lastInstall", None)
     save_state(state)
 
-    print("\nคืนค่า BetterRTNW loader เดิมเรียบร้อยแล้ว")
-    print(f"ไฟล์ loader: {target}")
+    print("\nRestored the original BetterRTNW loader successfully.")
+    print(f"Loader file: {target}")
     print(f"SHA-256: {restored_digest}")
-    print("ปิดเกมแล้วเปิดใหม่เพื่อให้เกมโหลด loader เดิม")
+    print("Close and reopen the game so it loads the original loader.")
     return 0
 
 
@@ -567,7 +567,7 @@ def http_get_bytes(url: str, max_bytes: int, label: str) -> bytes:
         with urllib.request.urlopen(request, timeout=UPDATE_TIMEOUT) as response:
             status = getattr(response, "status", 200)
             if status != 200:
-                raise AppError(f"ดาวน์โหลด{label}ไม่สำเร็จ (HTTP {status})")
+                raise AppError(f"Failed to download {label} (HTTP {status})")
             chunks: list[bytes] = []
             total = 0
             while True:
@@ -576,7 +576,7 @@ def http_get_bytes(url: str, max_bytes: int, label: str) -> bytes:
                     break
                 total += len(chunk)
                 if total > max_bytes:
-                    raise AppError(f"ไฟล์{label}มีขนาดใหญ่เกินกำหนด")
+                    raise AppError(f"{label} exceeds the maximum allowed size.")
                 chunks.append(chunk)
             return b"".join(chunks)
     except AppError:
@@ -584,14 +584,14 @@ def http_get_bytes(url: str, max_bytes: int, label: str) -> bytes:
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise AppError(
-                f"ไม่พบข้อมูลอัปเดตที่ {UPDATE_REPO_URL}\n"
-                "ตรวจสอบว่า repository เป็นสาธารณะและมี Release ล่าสุดแล้ว"
+                f"No update data found at {UPDATE_REPO_URL}\n"
+                "Make sure the repository is public and has a latest Release."
             ) from exc
-        raise AppError(f"ตรวจสอบอัปเดตไม่สำเร็จ (HTTP {exc.code}): {exc}") from exc
+        raise AppError(f"Update check failed (HTTP {exc.code}): {exc}") from exc
     except urllib.error.URLError as exc:
-        raise AppError(f"เชื่อมต่อ GitHub ไม่สำเร็จ: {exc.reason}") from exc
+        raise AppError(f"Could not connect to GitHub: {exc.reason}") from exc
     except (TimeoutError, OSError) as exc:
-        raise AppError(f"เชื่อมต่อ GitHub ไม่สำเร็จ: {exc}") from exc
+        raise AppError(f"Could not connect to GitHub: {exc}") from exc
 
 
 def parse_version(text: str) -> tuple[int, ...]:
@@ -600,7 +600,7 @@ def parse_version(text: str) -> tuple[int, ...]:
         value = value[1:]
     match = re.match(r"^(\d+(?:\.\d+)*)", value)
     if not match:
-        raise AppError(f"รูปแบบเวอร์ชันไม่ถูกต้อง: {text!r}")
+        raise AppError(f"Invalid version format: {text!r}")
     return tuple(int(part) for part in match.group(1).split("."))
 
 
@@ -658,7 +658,7 @@ def parse_sha256sums(data: bytes, filename: str) -> str:
 
 def release_info_from_payload(payload: dict) -> dict:
     if not isinstance(payload, dict):
-        raise AppError("ข้อมูล Release จาก GitHub มีรูปแบบไม่ถูกต้อง")
+        raise AppError("Invalid release data from GitHub.")
     assets = release_asset_map(payload)
     tag = str(payload.get("tag_name") or payload.get("name") or "").strip()
     version = tag
@@ -668,13 +668,13 @@ def release_info_from_payload(payload: dict) -> dict:
 
     manifest_asset = assets.get("version.json")
     if manifest_asset is not None:
-        raw_manifest = http_get_bytes(manifest_asset["browser_download_url"], 256 * 1024, " version.json")
+        raw_manifest = http_get_bytes(manifest_asset["browser_download_url"], 256 * 1024, "version.json")
         try:
             manifest = json.loads(raw_manifest.decode("utf-8-sig"))
         except Exception as exc:
-            raise AppError(f"อ่าน version.json ของ Release ไม่สำเร็จ: {exc}") from exc
+            raise AppError(f"Failed to read release version.json: {exc}") from exc
         if not isinstance(manifest, dict):
-            raise AppError("version.json ของ Release มีรูปแบบไม่ถูกต้อง")
+            raise AppError("Release version.json has an invalid format.")
         if manifest.get("version"):
             version = str(manifest["version"]).strip()
         if manifest.get("exe"):
@@ -684,11 +684,11 @@ def release_info_from_payload(payload: dict) -> dict:
         checksum = normalize_sha256(manifest.get("exe_sha256")) or normalize_sha256(manifest.get("sha256"))
 
     if not tag and not version:
-        raise AppError("Release ไม่มีข้อมูลเวอร์ชัน")
+        raise AppError("Release does not contain version information.")
     if version[:1] in ("v", "V"):
         version = version[1:]
     if Path(exe_name).name != exe_name or not exe_name.lower().endswith(".exe"):
-        raise AppError(f"ชื่อไฟล์โปรแกรมใน Release ไม่ถูกต้อง: {exe_name!r}")
+        raise AppError(f"Invalid program filename in release: {exe_name!r}")
     parse_version(version)
 
     exe_asset = assets.get(exe_name.lower())
@@ -699,7 +699,7 @@ def release_info_from_payload(payload: dict) -> dict:
             exe_name = PROGRAM_FILENAME
             exe_asset = alternative
     if exe_asset is None:
-        raise AppError(f"Release นี้ไม่มีไฟล์ {exe_name} ให้ดาวน์โหลด")
+        raise AppError(f"This release does not contain {exe_name} for download.")
 
     api_checksum = normalize_sha256(exe_asset.get("digest"))
     if not checksum and api_checksum:
@@ -707,16 +707,16 @@ def release_info_from_payload(payload: dict) -> dict:
     if not checksum:
         sums_asset = assets.get("sha256sums.txt")
         if sums_asset is not None:
-            sums_data = http_get_bytes(sums_asset["browser_download_url"], 512 * 1024, " SHA256SUMS.txt")
+            sums_data = http_get_bytes(sums_asset["browser_download_url"], 512 * 1024, "SHA256SUMS.txt")
             checksum = parse_sha256sums(sums_data, exe_name)
     if not checksum:
-        raise AppError("Release ไม่มี checksum SHA-256 ของไฟล์โปรแกรม จึงไม่สามารถอัปเดตอย่างปลอดภัยได้")
+        raise AppError("Release does not contain an executable SHA-256 checksum; refusing to update.")
     if api_checksum and api_checksum != checksum:
-        raise AppError("checksum ของ GitHub ไม่ตรงกับ checksum ใน manifest ของ Release")
+        raise AppError("GitHub checksum does not match the release manifest.")
 
     download_url = str(exe_asset.get("browser_download_url") or "").strip()
     if not download_url:
-        raise AppError("Release ไม่มีลิงก์ดาวน์โหลดไฟล์โปรแกรม")
+        raise AppError("Release does not contain an executable download URL.")
     size = 0
     try:
         size = int(exe_asset.get("size") or 0)
@@ -734,15 +734,15 @@ def release_info_from_payload(payload: dict) -> dict:
 
 
 def fetch_latest_release() -> dict:
-    print(f"กำลังตรวจสอบอัปเดตจาก {UPDATE_REPO_URL} ...")
+    print(f"Checking for updates at {UPDATE_REPO_URL} ...")
     try:
-        data = http_get_bytes(update_api_url(), 2 * 1024 * 1024, "ข้อมูล Release")
+        data = http_get_bytes(update_api_url(), 2 * 1024 * 1024, "release data")
     except AppError:
         raise
     try:
         payload = json.loads(data.decode("utf-8-sig"))
     except Exception as exc:
-        raise AppError(f"อ่านข้อมูล Release จาก GitHub ไม่สำเร็จ: {exc}") from exc
+        raise AppError(f"Failed to read release data from GitHub: {exc}") from exc
     return release_info_from_payload(payload)
 
 
@@ -750,9 +750,9 @@ def download_release_exe(release: dict, destination: Path) -> str:
     url = release["url"]
     expected_sha = normalize_sha256(release.get("sha256"))
     if not expected_sha:
-        raise AppError("ไม่มี SHA-256 สำหรับตรวจสอบไฟล์อัปเดต")
+        raise AppError("Missing SHA-256 for update verification.")
     expected_size = int(release.get("size") or 0)
-    print(f"กำลังดาวน์โหลด {release.get('exe_name') or PROGRAM_FILENAME} ...")
+    print(f"Downloading {release.get('exe_name') or PROGRAM_FILENAME} ...")
     digest = hashlib.sha256()
     written = 0
     total = expected_size
@@ -762,7 +762,7 @@ def download_release_exe(release: dict, destination: Path) -> str:
         with urllib.request.urlopen(request, timeout=60) as response:
             status = getattr(response, "status", 200)
             if status != 200:
-                raise AppError(f"ดาวน์โหลดไฟล์อัปเดตไม่สำเร็จ (HTTP {status})")
+                raise AppError(f"Failed to download update file (HTTP {status})")
             try:
                 length = int(response.headers.get("Content-Length") or 0)
                 if length > 0:
@@ -776,13 +776,13 @@ def download_release_exe(release: dict, destination: Path) -> str:
                         break
                     written += len(chunk)
                     if written > UPDATE_MAX_EXE_BYTES:
-                        raise AppError("ไฟล์อัปเดตมีขนาดใหญ่เกินกำหนด")
+                        raise AppError("Update file exceeds the maximum allowed size.")
                     handle.write(chunk)
                     digest.update(chunk)
                     if total > 0:
                         percent = min(100, int(written * 100 / total))
                         if percent == 100 or percent >= last_percent + 20:
-                            print(f"  ดาวน์โหลดแล้ว {percent}%")
+                            print(f"  Downloaded {percent}%")
                             last_percent = percent
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -797,26 +797,26 @@ def download_release_exe(release: dict, destination: Path) -> str:
             destination.unlink(missing_ok=True)
         except OSError:
             pass
-        raise AppError(f"ดาวน์โหลดไฟล์อัปเดตไม่สำเร็จ (HTTP {exc.code})") from exc
+        raise AppError(f"Failed to download update file (HTTP {exc.code})") from exc
     except urllib.error.URLError as exc:
         try:
             destination.unlink(missing_ok=True)
         except OSError:
             pass
-        raise AppError(f"เชื่อมต่อเซิร์ฟเวอร์อัปเดตไม่สำเร็จ: {exc.reason}") from exc
+        raise AppError(f"Could not connect to the update server: {exc.reason}") from exc
     except OSError as exc:
         try:
             destination.unlink(missing_ok=True)
         except OSError:
             pass
-        raise AppError(f"บันทึกไฟล์อัปเดตไม่สำเร็จ: {exc}") from exc
+        raise AppError(f"Failed to save update file: {exc}") from exc
 
     if expected_size > 0 and written != expected_size:
         try:
             destination.unlink(missing_ok=True)
         except OSError:
             pass
-        raise AppError(f"ขนาดไฟล์อัปเดตไม่ตรงตามที่ระบุ: คาดหวัง {expected_size} ได้รับ {written}")
+        raise AppError(f"Update file size mismatch: expected {expected_size}, got {written}")
     actual_sha = digest.hexdigest().upper()
     if actual_sha != expected_sha:
         try:
@@ -824,8 +824,8 @@ def download_release_exe(release: dict, destination: Path) -> str:
         except OSError:
             pass
         raise AppError(
-            "SHA-256 ของไฟล์อัปเดตไม่ตรงกับ manifest จึงยกเลิกการอัปเดต\n"
-            f"คาดหวัง: {expected_sha}\nพบ:      {actual_sha}"
+            "Update SHA-256 does not match the manifest; update cancelled.\n"
+            f"Expected: {expected_sha}\nFound:    {actual_sha}"
         )
     return actual_sha
 
@@ -871,7 +871,7 @@ def launch_updater(staging: Path, target: Path, expected_sha: str) -> subprocess
             creationflags=creationflags,
         )
     except OSError as exc:
-        raise AppError(f"เริ่มโปรแกรมอัปเดตไม่สำเร็จ: {exc}") from exc
+        raise AppError(f"Failed to start updater: {exc}") from exc
 
 
 def wait_for_process_exit(pid: int, timeout: float = 60.0) -> bool:
@@ -910,23 +910,23 @@ def replace_program_from_file(source_exe: Path, target: Path, expected_sha: str)
     source = Path(source_exe).resolve()
     target = Path(target).resolve()
     if not source.is_file():
-        raise AppError(f"ไม่พบไฟล์อัปเดต: {source}")
+        raise AppError(f"Update file not found: {source}")
     if not target.name.lower().endswith(".exe"):
-        raise AppError(f"ไฟล์เป้าหมายไม่ใช่ .exe: {target}")
+        raise AppError(f"Target file is not an .exe: {target}")
     expected = normalize_sha256(expected_sha)
     if not expected:
-        raise AppError("SHA-256 ของไฟล์อัปเดตไม่ถูกต้อง")
+        raise AppError("Invalid update SHA-256.")
     try:
         data = source.read_bytes()
     except OSError as exc:
-        raise AppError(f"อ่านไฟล์อัปเดตไม่สำเร็จ: {exc}") from exc
+        raise AppError(f"Failed to read update file: {exc}") from exc
     if len(data) > UPDATE_MAX_EXE_BYTES:
-        raise AppError("ไฟล์อัปเดตมีขนาดใหญ่เกินกำหนด")
+        raise AppError("Update file exceeds the maximum allowed size.")
     actual = sha256_bytes(data)
     if actual != expected:
         raise AppError(
-            "SHA-256 ของไฟล์อัปเดตไม่ตรงก่อนติดตั้ง\n"
-            f"คาดหวัง: {expected}\nพบ:      {actual}"
+            "Update SHA-256 mismatch before install.\n"
+            f"Expected: {expected}\nFound:    {actual}"
         )
     temp = target.with_name(f".{target.name}.replace-{secrets.token_hex(4)}")
     try:
@@ -944,14 +944,14 @@ def replace_program_from_file(source_exe: Path, target: Path, expected_sha: str)
                 last_error = exc
                 time.sleep(0.5)
         if last_error is not None:
-            raise AppError(f"เขียนทับโปรแกรมไม่สำเร็จ: {last_error}")
+            raise AppError(f"Failed to replace program: {last_error}")
     finally:
         try:
             temp.unlink(missing_ok=True)
         except OSError:
             pass
     if sha256_file(target) != expected:
-        raise AppError("ตรวจสอบ SHA-256 ของโปรแกรมหลังอัปเดตไม่ผ่าน")
+        raise AppError("SHA-256 verification after update failed.")
     return expected
 
 
@@ -991,16 +991,16 @@ def cmd_apply_update(pid: int | None, target: str | None, expected_sha: str | No
     cleanup_path: Path | None = None
     try:
         if not target or not expected_sha:
-            raise AppError("ข้อมูลสำหรับอัปเดตไม่ครบถ้วน")
+            raise AppError("Incomplete update information.")
         expected = normalize_sha256(expected_sha)
         if not expected:
-            raise AppError("SHA-256 ของไฟล์อัปเดตไม่ถูกต้อง")
+            raise AppError("Invalid update SHA-256.")
         target_path = Path(target).resolve()
         source_path = Path(sys.executable).resolve()
         cleanup_path = source_path
         update_log(f"apply-update start source={source_path} target={target_path} pid={pid}")
         if not wait_for_process_exit(int(pid or 0), 60):
-            raise AppError("รอโปรแกรมเดิมปิดไม่สำเร็จ")
+            raise AppError("Timed out waiting for the previous program to close.")
         time.sleep(0.2)
         replace_program_from_file(source_path, target_path, expected)
         update_log(f"apply-update replaced target={target_path} sha256={expected}")
@@ -1010,7 +1010,7 @@ def cmd_apply_update(pid: int | None, target: str | None, expected_sha: str | No
         update_log(f"apply-update relaunched target={target_path}")
         return 0
     except Exception as exc:
-        message = f"อัปเดตอัตโนมัติไม่สำเร็จ: {exc}"
+        message = f"Automatic update failed: {exc}"
         update_log(message)
         if os.environ.get("ROTNW_UPDATE_NO_RELAUNCH") != "1":
             notify_update_error(message)
@@ -1019,41 +1019,41 @@ def cmd_apply_update(pid: int | None, target: str | None, expected_sha: str | No
 
 def cmd_update(meta: dict, assume_yes: bool = False, check_only: bool = False) -> int:
     print(APP_TITLE + f" v{APP_VERSION}")
-    print(f"ช่องทางอัปเดตออนไลน์: {UPDATE_REPO_URL}")
+    print(f"Online update source: {UPDATE_REPO_URL}")
     release = fetch_latest_release()
     remote_version = release["version"]
-    print(f"เวอร์ชันในโปรแกรม: v{APP_VERSION}")
-    print(f"เวอร์ชันล่าสุดบน GitHub: v{remote_version}")
+    print(f"Installed version: v{APP_VERSION}")
+    print(f"Latest version on GitHub: v{remote_version}")
     local_tuple = parse_version(APP_VERSION)
     remote_tuple = parse_version(remote_version)
     if remote_tuple == local_tuple:
-        print("โปรแกรมเป็นเวอร์ชันล่าสุดแล้ว")
+        print("This program is already up to date.")
         return 0
     if not version_is_newer(remote_version, APP_VERSION):
-        print("เวอร์ชันในเครื่องใหม่กว่า Release ล่าสุดบน GitHub")
+        print("Local version is newer than the latest GitHub release.")
         return 0
 
     notes = str(release.get("notes") or "").strip()
     if notes:
-        print("\nรายละเอียดรุ่นใหม่:")
+        print("\nRelease notes:")
         for line in notes.splitlines()[:30]:
             print("  " + line)
     size = int(release.get("size") or 0)
     if size > 0:
-        print(f"ขนาดไฟล์อัปเดต: {size / (1024 * 1024):.2f} MB")
+        print(f"Update file size: {size / (1024 * 1024):.2f} MB")
     if check_only:
-        print(f"\nมีอัปเดตใหม่ v{remote_version} (ใช้ --update เพื่อติดตั้ง)")
+        print(f"\nUpdate v{remote_version} is available (use --update to install).")
         return 0
     if not assume_yes:
-        if not ask_yes_no(f"\nต้องการอัปเดตโปรแกรมเป็น v{remote_version} หรือไม่? (y/N): "):
-            print("ยกเลิกการอัปเดตแล้ว")
+        if not ask_yes_no(f"\nUpdate to v{remote_version}? (y/N): "):
+            print("Update cancelled.")
             return 0
 
     if not getattr(sys, "frozen", False) and os.environ.get("ROTNW_UPDATE_TARGET_EXE") is None:
-        raise AppError("การอัปเดตอัตโนมัติรองรับเฉพาะไฟล์ .exe ที่ build แล้ว")
+        raise AppError("Automatic update is only supported for built .exe files.")
     target = current_program_path()
     staging = stage_update(release, target)
-    print(f"ดาวน์โหลดและตรวจสอบ SHA-256 ผ่านแล้ว: {release['sha256']}")
+    print(f"Download complete and SHA-256 verified: {release['sha256']}")
     try:
         launch_updater(staging, target, release["sha256"])
     except Exception:
@@ -1063,8 +1063,8 @@ def cmd_update(meta: dict, assume_yes: bool = False, check_only: bool = False) -
             pass
         raise
     update_log(f"spawned updater version={remote_version} target={target} staging={staging}")
-    print(f"กำลังอัปเดตเป็น v{remote_version} ... โปรแกรมเดิมจะปิดและเปิดเวอร์ชันใหม่ให้อัตโนมัติ")
-    print("หลังเปิดโปรแกรมใหม่ ให้เลือกเมนู 1 เพื่ออัปเดต loader ของเกมให้ตรงกับรุ่นนี้ (ถ้ามีรุ่นใหม่)")
+    print(f"Updating to v{remote_version} ... the current program will close and reopen the new version automatically.")
+    print("After it reopens, choose menu 1 to update the game loader to this version if needed.")
     sys.stdout.flush()
     sys.stderr.flush()
     if os.environ.get("ROTNW_UPDATE_NO_EXIT") != "1":
@@ -1080,9 +1080,9 @@ def cmd_set_game_root(meta: dict, raw: str) -> int:
     save_state(state)
     digest = sha256_file(target)
     kind = classify_digest(digest, meta)
-    print(f"บันทึกโฟลเดอร์เกมแล้ว: {root}")
-    print(f"ไฟล์ loader: {target}")
-    print(f"สถานะ: {kind_label(kind, meta)}")
+    print(f"Game folder saved: {root}")
+    print(f"Loader file: {target}")
+    print(f"Status: {kind_label(kind, meta)}")
     return 0
 
 
@@ -1090,49 +1090,49 @@ def collect_status(meta: dict, root_override: str | None) -> tuple[list[str], bo
     lines: list[str] = []
     ok = True
     lines.append(f"{APP_TITLE} v{APP_VERSION}")
-    lines.append(f"ข้อมูล patch: v{meta.get('featureVersion', '?')}")
+    lines.append(f"Patch data: v{meta.get('featureVersion', '?')}")
 
     try:
         bundle_digest = sha256_bytes(embedded_bundle(meta)).upper()
-        lines.append(f"bundle ภายในโปรแกรม: ถูกต้อง ({bundle_digest})")
+        lines.append(f"Embedded bundle: OK ({bundle_digest})")
     except AppError as exc:
         ok = False
-        lines.append(f"bundle ภายในโปรแกรม: ผิดพลาด ({exc})")
+        lines.append(f"Embedded bundle: ERROR ({exc})")
 
     try:
         root = game_root_for(meta, root_override)
         target = locate_target(root, meta)
         digest = sha256_file(target)
         kind = classify_digest(digest, meta)
-        lines.append(f"โฟลเดอร์เกม: {root}")
-        lines.append(f"ไฟล์ loader: {target}")
+        lines.append(f"Game folder: {root}")
+        lines.append(f"Loader file: {target}")
         lines.append(f"SHA-256: {digest}")
-        lines.append(f"สถานะ: {kind_label(kind, meta)}")
+        lines.append(f"Status: {kind_label(kind, meta)}")
         if kind == "unknown":
             ok = False
         backup = find_valid_base_backup(meta)
         if backup is not None:
-            lines.append(f"ไฟล์สำรอง loader เดิม: ถูกต้อง ({backup})")
+            lines.append(f"Original loader backup: OK ({backup})")
         else:
-            lines.append("ไฟล์สำรอง loader เดิม: ไม่พบ")
+            lines.append("Original loader backup: missing")
             if kind in ("patched", "legacy"):
                 ok = False
     except AppError as exc:
         ok = False
-        lines.append(f"ตรวจสอบเกม: {exc}")
+        lines.append(f"Game check: {exc}")
 
     processes = running_game_processes()
     if processes:
-        lines.append("เกมกำลังทำงาน: " + ", ".join(processes) + " (ปิดเกมก่อนติดตั้ง/ถอน)")
+        lines.append("Game is running: " + ", ".join(processes) + " (close the game before installing/uninstalling)")
     else:
-        lines.append("เกมกำลังทำงาน: ไม่พบ")
+        lines.append("Game is running: no")
     return lines, ok
 
 
 def cmd_verify(meta: dict, root_override: str | None) -> int:
     lines, ok = collect_status(meta, root_override)
     print("\n".join(lines))
-    print("\nผลตรวจสอบ: " + ("ผ่าน" if ok else "ไม่ผ่าน"))
+    print("\nVerification result: " + ("PASSED" if ok else "FAILED"))
     return 0 if ok else 1
 
 
@@ -1143,20 +1143,20 @@ def print_short_status(meta: dict, root_override: str | None) -> None:
         digest = sha256_file(target)
         kind = classify_digest(digest, meta)
         backup = find_valid_base_backup(meta)
-        print(f"  โฟลเดอร์เกม: {root}")
-        print(f"  สถานะ loader: {kind_label(kind, meta)}")
+        print(f"  Game folder: {root}")
+        print(f"  Loader status: {kind_label(kind, meta)}")
         if backup is not None:
-            print("  ไฟล์สำรอง loader เดิม: พร้อมใช้งาน")
+            print("  Original loader backup: available")
         elif kind in ("patched", "legacy"):
-            print("  ไฟล์สำรอง loader เดิม: ไม่พบ (ไม่สามารถถอนได้)")
+            print("  Original loader backup: missing (cannot uninstall)")
         else:
-            print("  ไฟล์สำรอง loader เดิม: ยังไม่มี (จะสร้างตอนติดตั้ง)")
+            print("  Original loader backup: none yet (created on install)")
         processes = running_game_processes()
         if processes:
-            print("  เกมกำลังทำงาน: " + ", ".join(processes) + " (ควรปิดก่อนติดตั้ง)")
+            print("  Game is running: " + ", ".join(processes) + " (close it before installing)")
     except AppError as exc:
         first_line = str(exc).splitlines()[0]
-        print(f"  ยังไม่พร้อม: {first_line}")
+        print(f"  Not ready: {first_line}")
 
 
 # ---------------------------------------------------------------------------
@@ -1170,7 +1170,7 @@ def ask_yes_no(prompt: str) -> bool:
     except (EOFError, KeyboardInterrupt):
         print()
         return False
-    return answer in ("y", "yes", "ใช่", "ยืนยัน")
+    return answer in ("y", "yes")
 
 
 def interactive_menu(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
@@ -1179,19 +1179,19 @@ def interactive_menu(meta: dict, root_override: str | None, allow_running: bool 
         print()
         print("=" * 66)
         print(f" {APP_TITLE} v{APP_VERSION}")
-        print(" โอน traits ของ Apocalypse Auto อัตโนมัติหลังกด Apply ใน Boss Presets")
-        print(" ใช้ Absorb Plan ที่ตั้งไว้ต่อ Boss Preset หรือแผนของ scheme ปัจจุบันถ้าไม่ได้ตั้ง")
+        print(" Automatically transfers Apocalypse Auto traits after Apply in Boss Presets")
+        print(" Uses the Boss Preset Absorb Plan, or the current scheme plan if not configured")
         print("=" * 66)
         print_short_status(meta, current_override)
         print()
-        print("  1. ติดตั้ง / อัปเดตเป็นรุ่นนี้")
-        print("  2. ตรวจสอบ / อัปเดตออนไลน์จาก GitHub")
-        print("  3. ถอนการติดตั้ง (คืน loader เดิม)")
-        print("  4. เปลี่ยนโฟลเดอร์เกม")
-        print("  5. ตรวจสอบสถานะแบบละเอียด")
-        print("  0. ออก")
+        print("  1. Install / update to this version")
+        print("  2. Check / install online update from GitHub")
+        print("  3. Uninstall (restore original loader)")
+        print("  4. Change game folder")
+        print("  5. Detailed status and verification")
+        print("  0. Exit")
         try:
-            choice = input("\nเลือกเมนู: ").strip()
+            choice = input("\nSelect menu: ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -1201,13 +1201,13 @@ def interactive_menu(meta: dict, root_override: str | None, allow_running: bool 
             elif choice == "2":
                 cmd_update(meta)
             elif choice == "3":
-                if ask_yes_no("ยืนยันถอนการติดตั้งและคืน loader เดิม? (y/N): "):
+                if ask_yes_no("Uninstall and restore the original loader? (y/N): "):
                     cmd_uninstall(meta, current_override, allow_running)
                 else:
-                    print("ยกเลิกแล้ว")
+                    print("Cancelled.")
             elif choice == "4":
                 try:
-                    raw = input("ใส่โฟลเดอร์เกม (เช่น ...\\gnjoy\\roworldsea): ").strip()
+                    raw = input("Enter game folder (example: ...\\gnjoy\\roworldsea): ").strip()
                 except (EOFError, KeyboardInterrupt):
                     print()
                     continue
@@ -1218,11 +1218,11 @@ def interactive_menu(meta: dict, root_override: str | None, allow_running: bool 
             elif choice == "0":
                 return 0
             else:
-                print("กรุณาเลือก 0-5")
+                print("Please choose 0-5.")
         except AppError as exc:
-            print(f"\n[ผิดพลาด] {exc}")
+            print(f"\n[ERROR] {exc}")
         except Exception as exc:  # keep the menu alive for unexpected failures
-            print(f"\n[ผิดพลาดไม่คาดคิด] {exc}")
+            print(f"\n[UNEXPECTED ERROR] {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -1281,7 +1281,7 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_set_game_root(meta, args.set_game_root)
         return interactive_menu(meta, args.game_root, args.allow_running_game)
     except AppError as exc:
-        print(f"\n[ผิดพลาด] {exc}", file=sys.stderr)
+        print(f"\n[ERROR] {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print()

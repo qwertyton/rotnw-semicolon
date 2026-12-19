@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.4.6)
+# rotnw-semicolon (v0.4.7)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -179,7 +179,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
   (`rotnw-semicolon.exe` / `rotnw-semicolon.cmd`) โดยยังใช้ state/backup เดิมเพื่ออัปเกรดต่อเนื่องได้
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
-- ยังรอการยืนยัน Absorb Plan + Apply ในเกมจริงหลังติดตั้ง v0.4.6
+- 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- ยังรอการยืนยัน Absorb Plan + Apply ในเกมจริงหลังติดตั้ง v0.4.7
 
 ## Develop / Build
 
@@ -209,10 +210,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.4.6)
+### Hash สำคัญของ build ปัจจุบัน (v0.4.7)
 
 - Standalone EXE SHA-256:
-  `568D69C4C593E03BB64C28C3B072D8FD085F3E9D45435420BA1AA04A8479C327`
+  `2C24D94311A0D8DFD0694763DA5E0D713067C034DC80BC57EE28C31E2053D896`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
