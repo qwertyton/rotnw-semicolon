@@ -1335,13 +1335,43 @@ BRTNW.Define("boss_presets", function(F)
 
   local function sendRemove(row, done)
     local name = "remove " .. tostring(row.slot) .. ":" .. tostring(row.hole)
-    local finished = false
+    local replied, updated, finished = false, false, false
+    local listener
     local function finish(ok)
       if finished then
         return
       end
+      if ok and not replied then
+        return
+      end
       finished = true
+      pcall(Dispatcher.RemoveEventListener, EventDefine.OnSlotEquipChangeItem, listener)
       done(ok)
+    end
+    listener = function(itemData)
+      if nil ~= itemData and itemData.uuid == row.item.uuid then
+        updated = true
+        finish(true)
+      end
+    end
+    local function waitUpdate()
+      if updated then
+        finish(true)
+        return
+      end
+      -- Some removals may not emit the equip-change event; keep the old
+      -- reply-only behaviour after a short settle delay.
+      if XHBattleMain ~= nil and type(XHBattleMain.AddTimer) == "function" then
+        local scheduled = pcall(XHBattleMain.AddTimer, XHBattleMain, 500, function()
+          if not updated then
+            finish(true)
+          end
+        end)
+        if scheduled then
+          return
+        end
+      end
+      finish(true)
     end
     local rpc = native.removeRpc:Create()
     rpc.m_requestData.equip_uuid = row.item.uuid
@@ -1351,8 +1381,10 @@ BRTNW.Define("boss_presets", function(F)
       finish(false)
     end
     lastInsertAt = DateTimeManager.GetServerTimestamp_MS()
+    Dispatcher.AddEventListener(EventDefine.OnSlotEquipChangeItem, listener)
     local sent, err = pcall(rpc.Send, rpc, function()
-      finish(true)
+      replied = true
+      waitUpdate()
     end, function(responseData)
       failed(name, responseData)
       finish(false)

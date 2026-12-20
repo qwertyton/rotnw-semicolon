@@ -420,7 +420,7 @@ do
   assert_equal(env.SkyStarModel.currentEditSlotId, 4)
 end
 
--- 9. Timeout: RPC does not update model, runner must stop without hanging.
+-- 9. Timeout: RPC does not update model, retries then continues other slots.
 do
   local env = makeEnv({serverApply = false})
   env:addPlan(4, 100, {"a201"})
@@ -428,12 +428,14 @@ do
   env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
   assert_true(env:installBridge())
   env:apply()
-  assert_equal(env.rpcCalls, 1)
-  assert_true(includes(env.logs, "timeout scheme=100 sent=1 slot=4 pos=1"))
+  assert_equal(env.rpcCalls, 3, "initial send plus two retries")
+  assert_true(includes(env.logs, "retry slot=4 attempt=1 timeout"))
+  assert_true(includes(env.logs, "move failed slot=4 timeout pos=1"))
+  assert_true(includes(env.logs, "done scheme=100 moves=3 failed=1"))
   assert_equal(env.timersHead, env.timersAdded + 1, "timer queue must be empty after timeout")
 end
 
--- 10. RPC failure: stop and log.
+-- 10. RPC failure: retries, logs, and still finishes remaining slots.
 do
   local env = makeEnv({rpcError = true})
   env:addPlan(4, 100, {"a201"})
@@ -441,8 +443,10 @@ do
   env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
   assert_true(env:installBridge())
   env:apply()
+  assert_equal(env.rpcCalls, 3, "three RPC attempts")
   assert_true(includes(env.logs, "ReqSkyStarAffix"))
-  assert_true(includes(env.logs, "stopped scheme=100 sent=0"))
+  assert_true(includes(env.logs, "move failed slot=4 ReqSkyStarAffix"))
+  assert_true(includes(env.logs, "done scheme=100 moves=0 failed=1"))
 end
 
 -- 11. Installing twice must not wrap Run twice.
@@ -528,7 +532,7 @@ do
   assert_equal(env.nextCalls[1].list[1], "a401", "custom list")
 end
 
--- 15. Custom plan skips slots without a custom list instead of using global Auto plans.
+-- 15. Custom plan slots use the custom list; other slots fall back to the global Auto plan.
 do
   local env = makeEnv()
   env:setAbsorb("bossA", {p = {["4"] = {"a401"}}})
@@ -540,13 +544,19 @@ do
   env:addMove(5, makeMove("u5", 1, 1, true, attrEntry(10, 201, 100)))
   assert_true(env:installBridge())
   env:apply({key = "bossA", marker = 10})
-  assert_equal(env.rpcCalls, 1, "only configured slot transfers")
+  assert_equal(env.rpcCalls, 2, "configured slot plus fallback slot transfer")
   assert_equal(env.rpcs[1].slotId, 4, "slot 4 transfer")
+  assert_equal(env.rpcs[1].replace, true, "slot 4 replace flag")
+  assert_equal(env.rpcs[2].slotId, 5, "slot 5 fallback transfer")
+  local slot4List, slot5List
   for _, call in ipairs(env.nextCalls) do
-    assert_equal(call.slot, 4, "slot 5 must be skipped")
+    if call.slot == 4 then slot4List = call.list end
+    if call.slot == 5 then slot5List = call.list end
   end
-  assert_equal(env.nextCalls[1].list[1], "a401", "custom list used")
-  assert_true(includes(env.logs, "done scheme=100 moves=1"), "done log")
+  assert_equal(slot4List[1], "a401", "custom list used for slot 4")
+  assert_equal(slot5List[1], "aGlobal5", "global list used for slot 5")
+  assert_equal(env.nextCalls[1].slot, 4, "slot 4 checked first")
+  assert_true(includes(env.logs, "done scheme=100 moves=2"), "done log")
 end
 
 -- 16. Configured plan with no work still finishes with moves=0, not skipped.
@@ -607,6 +617,51 @@ do
   assert_equal(env.attackModeSwitchCalls, 0, "bridge must not call ReqUseAtkSkyStar")
   assert_equal(env.slots[6].caseID, 100, "scheme must stay unchanged")
   assert_true(includes(env.logs, "done scheme=100 moves=1"), "finish log")
+end
+
+-- 20. Slot 6 and 6a share one configured list whichever mode the game reports.
+do
+  local env = makeEnv({attackStatus = true})
+  env.slots[6] = {caseID = 100, equipUUID = "eq6"}
+  env:setAbsorb("bossA", {p = {["6"] = {"a6shared"}}})
+  env:addGear(6, {attrEntry(5, 202, 50)})
+  env:addMove(6, makeMove("u6alt", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 15})
+  assert_equal(env.rpcCalls, 1, "slot 6 must use the alternate configured key")
+  assert_equal(env.nextCalls[1].list[1], "a6shared", "slot 6 shared list")
+end
+
+-- 21. A new Apply replaces an active absorb run instead of being skipped.
+do
+  local env = makeEnv()
+  env:setAbsorb("bossA", {p = {["4"] = {"aA"}}})
+  env:setAbsorb("bossB", {p = {["4"] = {"aB"}}})
+  local new1 = attrEntry(10, 201, 100)
+  local new2 = attrEntry(11, 202, 150)
+  env:addGear(4, {attrEntry(5, 203, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, new1))
+  assert_true(env:installBridge())
+  env.BRTNW.BossPresets.Run({key = "bossA", marker = 1}, {})
+  -- Run only the start timer and the first step so the first transfer is pending.
+  for _ = 1, 2 do
+    local timer = env.timers[env.timersHead]
+    env.timers[env.timersHead] = nil
+    env.timersHead = env.timersHead + 1
+    timer.fn()
+  end
+  assert_equal(env.rpcCalls, 1, "first apply sent its move")
+  env:addMove(4, makeMove("u2", 2, 2, true, new2))
+  env.BRTNW.BossPresets.Run({key = "bossB", marker = 2}, {})
+  env:drain()
+  assert_equal(env.rpcCalls, 2, "second apply must run after replacing the first")
+  assert_equal(env.rpcs[2].uuid, "u2", "second preset transfer sent")
+  assert_true(includes(env.logs, "replacing active run"), "replacement logged")
+  local lastList
+  for _, call in ipairs(env.nextCalls) do
+    if call.slot == 4 and call.list[1] == "aB" then lastList = call.list end
+  end
+  assert_true(lastList ~= nil, "second preset list used")
 end
 
 return "ALL TESTS PASSED"

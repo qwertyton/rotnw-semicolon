@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.7.0)
+# rotnw-semicolon (v0.7.1)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -150,7 +150,7 @@ D:\rotnw-semicolon\
 
 ### การอัปเกรดจากรุ่นเก่า
 
-รองรับการอัปเกรดจาก loader ที่แพตช์ไว้ก่อนหน้า (v1, pre-release v2, v0.2.0, v0.3.0, v0.4.0, v0.4.1, v0.4.2 และ v0.4.3)
+รองรับการอัปเกรดจาก loader ที่แพตช์ไว้ก่อนหน้า (v1, pre-release v2, v0.2.0 ถึง v0.7.0)
 โดยตรวจไฟล์สำรอง loader เดิมที่ถูกต้องจาก:
 
 - `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\base-BRTNW_Main.bundle`
@@ -209,6 +209,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-20: build v0.7.1 แก้ Absorb หลัง Apply ไม่เปลี่ยน/เปลี่ยนไม่ครบ:
+  Apply ใหม่ระหว่าง absorb ทำงานจะแทนรอบเดิม, slot ที่ไม่ได้ตั้ง Absorb Plan ใช้ global plan ต่อ,
+  key 6/6a ใช้รายการร่วมกัน, timeout/error ต่อ move มี retry แล้วข้าม slot แทนการ abort ทั้งงาน,
+  ตรวจผล transfer ยืดหยุ่นขึ้น, `sendRemove` รอ event อัปเดตโมเดล, เพิ่ม log สาเหตุที่ข้ามแต่ละ slot
+  และรองรับอัปเกรดจาก loader v0.7.0 เดิม (`5B579D28...`)
 - 2026-12-20: build v0.7.0 แก้ Auto Target Select สลับไปเป้าหมาย priority แล้วเด้งกลับเป้าหมายเดิม:
   เรียก `OperateModel:SetCurLockTarget(id)` ควบคู่กับ `SetSkillTargetId` + `k_HeroSelectTarget`
   เพื่อล็อกเป้าหมายให้ค้างอยู่ที่ priority name (log เตือน `SetCurLockTarget missing/error` ถ้า API ไม่พร้อม)
@@ -276,21 +281,22 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.7.0)
+### Hash สำคัญของ build ปัจจุบัน (v0.7.1)
 
 - Standalone EXE SHA-256:
-  `2DEC5128CF0E6CA3D147099D86F6B7584CBE6C82EAB1599A418F63713FFF2D6C`
+  `F329CCF17814974DBD954ADDCAC5EE2896FD371AE0EFFA3C4D5C2038CF9AF083`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE`
+  `5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034`
 - Boss Presets source SHA-256:
-  `8744975B5AD5CD569A944D3863DA45D8A7E665B7BD719A81DD8CE3793F1A9DEB`
+  `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
-  `CC19163E09908AAEA03CB5A66D8716D30F0F40BD2EF50F36C4737DA12F4FDDB2`
+  `A39FD95E2289592F74F9F7E6DF090640074B5E9CC5CC7B3D72E021A4F7C2778F`
 - Bridge wrapper SHA-256:
-  `39E98821148F60DE9EF6C75D1CF0ED7A01F8753A541B2995841FB8366502FDD5`
+  `61F2A687B109939F88AC019D8918D14CC2C78F6409003EEEFEF9A3B1691F4B5F`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE` (v0.7.0)
   - `254718942528803B50FDEC416C513A0F6542AFFA8F0CE46C0C83DC1DC4EF3183` (v1)
   - `F38568DB38EA09904895FD4B4DD860D7DFEE32E1D905C74E6CD5140A78A5AF4F` (pre-release v2)
   - `1957D3E629C071372C7B60EBF84A3F62DD24263AFFD512D26406CF55F4F77453` (v0.2.0)

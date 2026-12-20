@@ -1,7 +1,9 @@
 -- Runs Apocalypse Auto's trait transfers after a successful Boss Presets Apply.
 -- If the applied Boss Preset has a custom Absorb plan configured, uses that
--- plan on the currently active Sky scheme. Otherwise falls back to Apocalypse
--- Auto's own plan and settings for the active scheme. Never switches schemes.
+-- plan on the currently active Sky scheme; slots without a custom list fall
+-- back to Apocalypse Auto's own plan (slot 6 and 6a share one configured list).
+-- Otherwise uses Apocalypse Auto's own plan and settings for the active scheme.
+-- Never switches schemes.
 -- This version does not call ApocalypseAuto.Start and does not need the
 -- Apocalypse Absorb page to be open. It uses Apocalypse Auto's public planning
 -- functions and sends the same model/controller requests directly, waiting on
@@ -35,10 +37,13 @@ local function install()
   local k_PollMs = 200
   local k_ReplyTimeout = 10000
   local k_EditRetries = 20
-  local k_MovesPerSlot = 8
+  local k_MovesPerSlot = 24
+  local k_MoveRetries = 2
+  local k_RetryDelayMs = 100
   local k_DefaultSlotOrder = {4, 5, 6, 7, 8, 9, 10}
 
   local runner
+  local startSeq = 0
 
   local function log(message)
     if type(root.Log) == "function" then
@@ -279,8 +284,16 @@ local function install()
     end
     runner = nil
     local extra = ""
+    if "done" == tag then
+      if (r.failed or 0) > 0 then
+        extra = extra .. " failed=" .. tostring(r.failed)
+      end
+      if (r.skipped or 0) > 0 then
+        extra = extra .. " skipped=" .. tostring(r.skipped)
+      end
+    end
     if nil ~= detail and "" ~= tostring(detail) then
-      extra = " " .. tostring(detail)
+      extra = extra .. " " .. tostring(detail)
     end
     if "done" == tag then
       log("BOSS_PRESETS_ABSORB done scheme=" .. tostring(r.schemeId) .. " moves=" .. tostring(r.sent or 0) .. extra)
@@ -294,6 +307,7 @@ local function install()
     r.index = r.index + 1
     r.slotMoves = 0
     r.editRetries = 0
+    r.moveRetries = 0
     r.pendingMove = nil
   end
 
@@ -320,7 +334,89 @@ local function install()
     return target
   end
 
-  local function transferApplied(slotId, target)
+  local function sameValue(a, b)
+    if a == b then
+      return true
+    end
+    local na, nb = tonumber(a), tonumber(b)
+    if nil ~= na and nil ~= nb then
+      local scale = math.max(1, math.abs(na), math.abs(nb))
+      return math.abs(na - nb) <= 1e-6 * scale
+    end
+    return nil ~= a and nil ~= b and tostring(a) == tostring(b)
+  end
+
+  local function readEntry(slotId, pos)
+    if BagMainModel == nil then
+      return nil
+    end
+    local ok, copy = pcall(function()
+      local item = BagMainModel:GetSlotItem(slotId)
+      local info = item and item:GetSkyStarInfo()
+      local entries = info and info.entryAttrs
+      local entry = entries and entries[pos]
+      if nil == entry then
+        return nil
+      end
+      return {
+        shadow_type = entry.shadow_type,
+        level = entry.level,
+        attr_type = entry.attr and entry.attr.attr_type or nil,
+        attr_value = entry.attr and entry.attr.attr_value or nil,
+        buff_id = entry.buff and entry.buff.buff_id or nil,
+      }
+    end)
+    if not ok then
+      return nil
+    end
+    return copy
+  end
+
+  local function entryMatches(entry, target)
+    if entry.shadow_type ~= target.shadow_type then
+      return false
+    end
+    if 1 == target.shadow_type then
+      if nil == entry.attr then
+        return false
+      end
+      return sameValue(entry.attr.attr_type, target.attr_type)
+        and sameValue(entry.attr.attr_value, target.attr_value)
+    elseif 2 == target.shadow_type then
+      if nil == entry.buff then
+        return false
+      end
+      return sameValue(entry.buff.buff_id, target.buff_id)
+    end
+    return false
+  end
+
+  local function entryChanged(before, entry)
+    if nil == before then
+      return false
+    end
+    if not sameValue(entry.shadow_type, before.shadow_type) then
+      return true
+    end
+    if not sameValue(entry.level, before.level) then
+      return true
+    end
+    if 1 == entry.shadow_type then
+      if nil == entry.attr then
+        return false
+      end
+      return not sameValue(entry.attr.attr_type, before.attr_type)
+        or not sameValue(entry.attr.attr_value, before.attr_value)
+    elseif 2 == entry.shadow_type then
+      if nil == entry.buff then
+        return false
+      end
+      return not sameValue(entry.buff.buff_id, before.buff_id)
+    end
+    return false
+  end
+
+  local function transferApplied(slotId, target, before)
     if nil == target or BagMainModel == nil then
       return false
     end
@@ -335,21 +431,13 @@ local function install()
       if nil == entry or nil == entry.shadow_type then
         return false
       end
-      if entry.shadow_type ~= target.shadow_type or entry.level ~= target.level then
-        return false
+      if entryMatches(entry, target) then
+        return true
       end
-      if 1 == target.shadow_type then
-        if nil == entry.attr then
-          return false
-        end
-        return entry.attr.attr_type == target.attr_type and entry.attr.attr_value == target.attr_value
-      elseif 2 == target.shadow_type then
-        if nil == entry.buff then
-          return false
-        end
-        return entry.buff.buff_id == target.buff_id
-      end
-      return false
+      -- The server may store the applied entry in a slightly different form
+      -- than move.new (rounding, level normalization). Treat the position as
+      -- updated when it changed from the pre-RPC snapshot with the same type.
+      return entry.shadow_type == target.shadow_type and entryChanged(before, entry)
     end)
     return ok and applied == true
   end
@@ -357,12 +445,58 @@ local function install()
   local stepSlot
   local pollMove
 
-  pollMove = function(r, slotId, move, target, elapsed)
+  local function retryLater(r)
+    if not schedule(0, function()
+      if runner == r then
+        stepSlot(r)
+      end
+    end) then
+      finish("stopped", "timer unavailable")
+    end
+  end
+
+  local function skipSlot(r, slotId, reason)
+    r.pending = nil
+    r.pendingMove = nil
+    r.skipped = (r.skipped or 0) + 1
+    log("BOSS_PRESETS_ABSORB skip slot=" .. tostring(slotId) .. " reason=" .. tostring(reason))
+    advanceSlot(r)
+    retryLater(r)
+  end
+
+  local function failMove(r, slotId, reason, detail)
+    r.pending = nil
+    r.pendingMove = nil
+    local text = tostring(reason)
+    if nil ~= detail and "" ~= tostring(detail) then
+      text = text .. " " .. tostring(detail)
+    end
+    r.moveRetries = (r.moveRetries or 0) + 1
+    if r.moveRetries <= k_MoveRetries then
+      log("BOSS_PRESETS_ABSORB retry slot=" .. tostring(slotId) .. " attempt=" .. tostring(r.moveRetries) .. " " .. text)
+      if not schedule(k_RetryDelayMs, function()
+        if runner == r then
+          stepSlot(r)
+        end
+      end) then
+        finish("stopped", "timer unavailable")
+      end
+      return
+    end
+    r.moveRetries = 0
+    r.failed = (r.failed or 0) + 1
+    log("BOSS_PRESETS_ABSORB move failed slot=" .. tostring(slotId) .. " " .. text)
+    advanceSlot(r)
+    retryLater(r)
+  end
+
+  pollMove = function(r, slotId, move, target, before, elapsed)
     if runner ~= r then
       return
     end
-    if transferApplied(slotId, target) then
+    if transferApplied(slotId, target, before) then
       r.pending = nil
+      r.moveRetries = 0
       if not schedule(20, function()
         if runner == r then
           stepSlot(r)
@@ -374,12 +508,11 @@ local function install()
     end
     elapsed = (elapsed or 0) + k_PollMs
     if elapsed >= k_ReplyTimeout then
-      r.pending = nil
-      finish("timeout", "slot=" .. tostring(slotId) .. " pos=" .. tostring(move.pos))
+      failMove(r, slotId, "timeout", "pos=" .. tostring(move.pos))
       return
     end
     if not schedule(k_PollMs, function()
-      pollMove(r, slotId, move, target, elapsed)
+      pollMove(r, slotId, move, target, before, elapsed)
     end) then
       r.pending = nil
       finish("stopped", "timer unavailable")
@@ -403,23 +536,20 @@ local function install()
       return
     end
     if caseOf(slotId) ~= r.schemeId then
-      advanceSlot(r)
-      stepSlot(r)
+      skipSlot(r, slotId, "scheme changed")
       return
     end
     if tonumber(SkyStarModel.currentEditSlotId) ~= slotId then
       r.editRetries = (r.editRetries or 0) + 1
       if r.editRetries > k_EditRetries then
-        r.pendingMove = nil
-        finish("stopped", "could not select slot " .. tostring(slotId))
+        skipSlot(r, slotId, "could not select slot")
         return
       end
       local okEdit, errEdit = pcall(function()
         SkyStarModel:SetCurrentEditSlotId(slotId)
       end)
       if not okEdit then
-        r.pendingMove = nil
-        finish("stopped", "SetCurrentEditSlotId: " .. tostring(errEdit))
+        skipSlot(r, slotId, "SetCurrentEditSlotId: " .. tostring(errEdit))
         return
       end
       if not schedule(50, function()
@@ -433,32 +563,22 @@ local function install()
 
     local pending = r.pendingMove
     if nil == pending then
-      finish("stopped", "missing pending move")
+      skipSlot(r, slotId, "missing pending move")
       return
     end
     local okNow, stateNow = pcall(auto.State, slotId)
     if not okNow or nil == stateNow then
-      r.pendingMove = nil
-      if not schedule(0, function()
-        stepSlot(r)
-      end) then
-        finish("stopped", "timer unavailable")
-      end
+      skipSlot(r, slotId, "state unavailable")
       return
     end
     local okNext, again = pcall(auto.NextMove, stateNow, pending.list, pending.settings)
     if not okNext then
-      r.pendingMove = nil
-      finish("stopped", "NextMove: " .. tostring(again))
+      skipSlot(r, slotId, "NextMove: " .. tostring(again))
       return
     end
     if not sameMove(again, move) then
       r.pendingMove = nil
-      if not schedule(0, function()
-        stepSlot(r)
-      end) then
-        finish("stopped", "timer unavailable")
-      end
+      retryLater(r)
       return
     end
 
@@ -466,8 +586,7 @@ local function install()
       return SkyStarModel:GetCultivateData()
     end)
     if not okData or nil == data then
-      r.pendingMove = nil
-      finish("stopped", "cultivate data unavailable")
+      skipSlot(r, slotId, "cultivate data unavailable")
       return
     end
 
@@ -475,12 +594,12 @@ local function install()
     data.currentSelectCandidatePos = move.new.pos
     data.currentSelectOwnedPos = move.pos
 
+    local before = readEntry(slotId, move.pos)
     local okRpc, errRpc = pcall(function()
       SkyStarController:ReqSkyStarAffix(move.replace)
     end)
     if not okRpc then
-      r.pendingMove = nil
-      finish("stopped", "ReqSkyStarAffix: " .. tostring(errRpc))
+      failMove(r, slotId, "ReqSkyStarAffix", tostring(errRpc))
       return
     end
 
@@ -491,12 +610,11 @@ local function install()
 
     local target = targetOf(move.new, move.pos)
     if nil == target then
-      r.pending = nil
-      finish("stopped", "move target missing slot=" .. tostring(slotId))
+      failMove(r, slotId, "move target missing")
       return
     end
     if not schedule(k_PollMs, function()
-      pollMove(r, slotId, move, target, 0)
+      pollMove(r, slotId, move, target, before, 0)
     end) then
       r.pending = nil
       finish("stopped", "timer unavailable")
@@ -525,41 +643,47 @@ local function install()
       return
     end
     if (r.slotMoves or 0) >= k_MovesPerSlot then
-      advanceSlot(r)
-      stepSlot(r)
+      skipSlot(r, slotId, "move limit reached")
       return
     end
     if caseOf(slotId) ~= r.schemeId then
-      advanceSlot(r)
-      stepSlot(r)
+      skipSlot(r, slotId, "scheme mismatch")
       return
     end
     local slotKey, list, planSettings
     if nil ~= r.plan then
       local okKey, value = pcall(auto.SlotKey, slotId)
       if not okKey or nil == value then
-        advanceSlot(r)
-        stepSlot(r)
+        skipSlot(r, slotId, "slot key unavailable")
         return
       end
       slotKey = tostring(value)
       local custom = r.plan.p[slotKey]
+      if (type(custom) ~= "table" or #custom == 0) and 6 == slotId then
+        local alternate = ("6a" == slotKey) and "6" or "6a"
+        if type(r.plan.p[alternate]) == "table" and #r.plan.p[alternate] > 0 then
+          slotKey = alternate
+          custom = r.plan.p[alternate]
+        end
+      end
       if type(custom) == "table" and #custom > 0 then
         list = custom
         planSettings = r.plan.settings
+      else
+        -- Slot has no custom list: fall back to Apocalypse Auto's own plan
+        -- for the active scheme instead of silently leaving it unchanged.
+        list, slotKey = plannedFor(slotId, r.schemeId)
       end
     else
       list, slotKey = plannedFor(slotId, r.schemeId)
     end
     if nil == list then
-      advanceSlot(r)
-      stepSlot(r)
+      skipSlot(r, slotId, "no plan")
       return
     end
     local okState, state = pcall(auto.State, slotId)
     if not okState or nil == state then
-      advanceSlot(r)
-      stepSlot(r)
+      skipSlot(r, slotId, "state unavailable")
       return
     end
     local settings = planSettings
@@ -573,12 +697,12 @@ local function install()
     end
     local okMove, move = pcall(auto.NextMove, state, list, settings)
     if not okMove then
-      finish("stopped", "NextMove: " .. tostring(move))
+      skipSlot(r, slotId, "NextMove: " .. tostring(move))
       return
     end
     if nil == move or nil == move.new or nil == move.new.uuid then
       advanceSlot(r)
-      stepSlot(r)
+      retryLater(r)
       return
     end
     r.pendingMove = {list = list, settings = settings, slotKey = slotKey}
@@ -588,8 +712,7 @@ local function install()
         SkyStarModel:SetCurrentEditSlotId(slotId)
       end)
       if not okEdit then
-        r.pendingMove = nil
-        finish("stopped", "SetCurrentEditSlotId: " .. tostring(errEdit))
+        skipSlot(r, slotId, "SetCurrentEditSlotId: " .. tostring(errEdit))
         return
       end
       if not schedule(50, function()
@@ -605,8 +728,8 @@ local function install()
 
   local function start(key)
     if runner ~= nil then
-      log("BOSS_PRESETS_ABSORB skipped: already running")
-      return
+      log("BOSS_PRESETS_ABSORB replacing active run")
+      finish("replaced", "new apply")
     end
     if not apocalypseEnabled() then
       log("BOSS_PRESETS_ABSORB skipped: feature disabled")
@@ -655,6 +778,9 @@ local function install()
       slots = slots,
       index = 1,
       slotMoves = 0,
+      moveRetries = 0,
+      failed = 0,
+      skipped = 0,
       sent = 0,
     }
     runner = r
@@ -670,10 +796,19 @@ local function install()
   end
 
   local function startSoon(key)
-    if not schedule(k_StartDelayMs, function()
-      start(key)
-    end) then
-      start(key)
+    startSeq = startSeq + 1
+    local seq = startSeq
+    if runner ~= nil then
+      log("BOSS_PRESETS_ABSORB replacing active run")
+      finish("replaced", "new apply")
+    end
+    local function begin()
+      if seq == startSeq then
+        start(key)
+      end
+    end
+    if not schedule(k_StartDelayMs, begin) then
+      begin()
     end
   end
 
