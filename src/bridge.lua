@@ -677,6 +677,1171 @@ local function install()
     end
   end
 
+  -- Auto Target Select: picks the first valid target from the in-game Target
+  -- List (GuildGVG TargetListView) when the player has no current target that
+  -- is still on the list. Keeps a manually chosen target while it stays valid.
+  -- The list is refreshed in the background even when its panel is collapsed.
+  local function installTargetAuto()
+    if type(root.Define) ~= "function" then
+      return false
+    end
+    if root.__BRTNW_TARGET_AUTO_SELECT_INSTALLED then
+      return true
+    end
+    root.__BRTNW_TARGET_AUTO_SELECT_INSTALLED = true
+
+    if type(root.CatalogIdOf) == "table" then
+      root.CatalogIdOf.auto_target_select = "auto-target-select"
+    end
+    local catalog = root.Catalog
+    if type(catalog) == "table" and type(catalog.entries) == "table" then
+      local exists = false
+      for _, entry in ipairs(catalog.entries) do
+        if type(entry) == "table" and entry.feature == "auto_target_select" then
+          exists = true
+          break
+        end
+      end
+      if not exists then
+        catalog.entries[#catalog.entries + 1] = {
+          id = "auto-target-select",
+          tab = "features",
+          section = "tools",
+          name = "Auto Target Select",
+          desc = "Automatically selects the first valid target from the in-game Target List whenever you have no current target. Keeps your manual target while it is still on the list.",
+          feature = "auto_target_select",
+        }
+      end
+    end
+
+    local okDefine, errDefine = pcall(root.Define, "auto_target_select", function(F)
+      local state = {
+        view = nil,
+        token = 0,
+        lastId = nil,
+        lastSkip = nil,
+        lastError = nil,
+        names = {},
+        synced = false,
+        observed = nil,
+        autoId = nil,
+        manualId = nil,
+        font = nil,
+        uiHost = nil,
+        ui = nil,
+        uiOpen = false,
+        uiSig = nil,
+      }
+      local k_RefreshMs = 1000
+      local k_PrefKey = "BRTNW_AutoTarget_Name"
+      local k_MaxNames = 24
+
+      local function targetLog(text)
+        log("TARGET_AUTO_SELECT " .. tostring(text))
+      end
+
+      local function isOn()
+        return F.active == true and F.enabled == true
+      end
+
+      local function targetSchedule(ms, fn)
+        if XHBattleMain == nil then
+          return false
+        end
+        local add = XHBattleMain.AddTimer
+        if type(add) ~= "function" then
+          return false
+        end
+        local ok, err = pcall(add, XHBattleMain, ms, function()
+          local callOk, callErr = xpcall(fn, debug.traceback)
+          if not callOk then
+            targetLog("timer error: " .. tostring(callErr))
+          end
+        end)
+        return ok
+      end
+
+      local function globalTable(name)
+        local value = rawget(_G, name)
+        if type(value) == "table" then
+          return value
+        end
+        return nil
+      end
+
+      local function normalizeName(value)
+        if type(value) ~= "string" then
+          return nil
+        end
+        local name = string.match(value, "^%s*(.-)%s*$")
+        if nil == name or "" == name then
+          return nil
+        end
+        return name
+      end
+
+      local function prefsApi()
+        local ue = globalTable("UnityEngine")
+        local prefs = ue ~= nil and ue.PlayerPrefs or nil
+        if prefs ~= nil then
+          return prefs
+        end
+        return nil
+      end
+
+      local function loadPreferredNames()
+        local names, seen = {}, {}
+        local prefs = prefsApi()
+        if prefs == nil then
+          return names
+        end
+        local ok, value = pcall(function()
+          return prefs.GetString(k_PrefKey)
+        end)
+        if not ok or type(value) ~= "string" then
+          return names
+        end
+        for line in string.gmatch(value .. "\n", "([^\n]*)\n") do
+          local name = normalizeName(line)
+          if nil ~= name and not seen[name] and #names < k_MaxNames then
+            seen[name] = true
+            names[#names + 1] = name
+          end
+        end
+        return names
+      end
+
+      local function savePreferredNames()
+        local prefs = prefsApi()
+        if prefs == nil then
+          return false
+        end
+        local text = table.concat(state.names, "\n")
+        return (pcall(function()
+          if "" == text then
+            if type(prefs.DeleteKey) == "function" then
+              prefs.DeleteKey(k_PrefKey)
+            end
+          else
+            prefs.SetString(k_PrefKey, text)
+          end
+          if type(prefs.Save) == "function" then
+            prefs.Save()
+          end
+        end))
+      end
+
+      local function nameIndex(name)
+        for index = 1, #state.names do
+          if state.names[index] == name then
+            return index
+          end
+        end
+        return nil
+      end
+
+      state.names = loadPreferredNames()
+
+      local function entryId(entry)
+        if type(entry) == "number" then
+          if entry ~= 0 then
+            return entry
+          end
+          return nil
+        end
+        if type(entry) == "string" then
+          if "" ~= entry then
+            return entry
+          end
+          return nil
+        end
+        if type(entry) == "table" then
+          local id = entry.m_ObjectID
+          if nil ~= id and id ~= 0 and "" ~= id then
+            return id
+          end
+        end
+        return nil
+      end
+
+      local function entryName(entry, id)
+        local bridge = globalTable("XHSGObjectBridge")
+        if bridge ~= nil and type(bridge.GetObjectName) == "function" then
+          local ok, name = pcall(bridge.GetObjectName, id)
+          if ok and type(name) == "string" then
+            return name
+          end
+        end
+        local manager = globalTable("XHObjectManager")
+        if manager ~= nil and type(manager.GetObjectName) == "function" then
+          local target = type(entry) == "table" and entry or id
+          local ok, name = pcall(manager.GetObjectName, target)
+          if ok and type(name) == "string" then
+            return name
+          end
+        end
+        return nil
+      end
+
+      local lockUnavailableLogged = false
+      local function lockCurTarget(id)
+        local operate = globalTable("OperateModel")
+        if operate == nil then
+          return false
+        end
+        local setter = operate.SetCurLockTarget
+        if type(setter) == "function" then
+          local ok, err = pcall(setter, operate, id)
+          if not ok then
+            ok, err = pcall(setter, id)
+          end
+          if ok then
+            return true
+          end
+          if not lockUnavailableLogged then
+            lockUnavailableLogged = true
+            targetLog("SetCurLockTarget error: " .. tostring(err))
+          end
+          return false
+        end
+        if not lockUnavailableLogged then
+          lockUnavailableLogged = true
+          local names = {}
+          for key, value in pairs(operate) do
+            if type(value) == "function" then
+              names[#names + 1] = tostring(key)
+            end
+          end
+          local meta = getmetatable(operate)
+          if type(meta) == "table" then
+            local index = meta.__index
+            if type(index) == "table" then
+              for key, value in pairs(index) do
+                if type(value) == "function" then
+                  names[#names + 1] = tostring(key)
+                end
+              end
+            end
+          end
+          table.sort(names)
+          targetLog("SetCurLockTarget missing operate fns=" .. table.concat(names, ","))
+        end
+        return false
+      end
+
+      local function selectTarget(entry, id)
+        local battleBridge = globalTable("XHBattleBridge")
+        if battleBridge ~= nil and type(battleBridge.IsHeroInTeamFollow) == "function" then
+          local ok, follow = pcall(battleBridge.IsHeroInTeamFollow)
+          if ok and follow then
+            return false, "team_follow"
+          end
+        end
+        local dungeon = globalTable("DungeonController")
+        if dungeon ~= nil and type(dungeon.IsOpenDungeonAutomation) == "function" then
+          local ok, auto = pcall(dungeon.IsOpenDungeonAutomation, dungeon)
+          if ok and auto then
+            return false, "dungeon_auto"
+          end
+        end
+        local events = globalTable("XHEventType")
+        local eventId = events ~= nil and events.k_HeroSelectTarget or nil
+        if nil == eventId then
+          return false, "no_event"
+        end
+
+        local bridge = globalTable("XHSGObjectBridge")
+        if bridge ~= nil and type(bridge.SetSkillTargetId) == "function"
+          and type(bridge.GetHeroObjectId) == "function" then
+          local heroId = bridge.GetHeroObjectId()
+          if nil ~= heroId then
+            bridge.SetSkillTargetId(heroId, id)
+            lockCurTarget(id)
+            if type(bridge.InvokeEvent) == "function" then
+              bridge.InvokeEvent(heroId, eventId, id)
+            end
+            return true
+          end
+        end
+
+        local manager = globalTable("ObjectManager")
+        local hero = manager ~= nil and manager.m_Hero or nil
+        if type(hero) == "table" then
+          local skill = hero.m_XHSkillComponent
+          if type(skill) == "table" and type(skill.SetSkillTargetID) == "function" then
+            local targetId = id
+            if type(entry) == "table" and nil ~= entry.m_ObjectID then
+              targetId = entry.m_ObjectID
+            end
+            skill:SetSkillTargetID(targetId)
+            lockCurTarget(targetId)
+            local battle = globalTable("XHBattleMain")
+            if battle ~= nil and type(battle.InvokeEvent) == "function" then
+              battle:InvokeEvent(hero, eventId, targetId)
+            end
+            return true
+          end
+        end
+        return false, "no_api"
+      end
+
+      local function refreshAuto(view)
+        local list = view ~= nil and view.m_targetObjectList or nil
+        if type(list) ~= "table" or #list == 0 then
+          state.lastId = nil
+          return
+        end
+
+        local current = nil
+        local operate = globalTable("OperateModel")
+        if operate ~= nil then
+          local value = operate.curLockObject
+          if nil ~= value and 0 ~= value and "" ~= value then
+            current = value
+          end
+        end
+
+        local order = {}
+        for index = 1, #state.names do
+          local name = state.names[index]
+          if nil == order[name] then
+            order[name] = index
+          end
+        end
+        local hasOrder = next(order) ~= nil
+
+        local firstEntry, firstId, firstIndex
+        local currentEntry
+        local preferredEntry, preferredId, preferredIndex, bestOrder
+        local hasLast = false
+        for index = 1, #list do
+          local entry = list[index]
+          local id = entryId(entry)
+          if nil ~= id then
+            if nil == firstId then
+              firstEntry, firstId, firstIndex = entry, id, index
+            end
+            if nil ~= current and id == current then
+              currentEntry = entry
+            end
+            if nil ~= state.lastId and id == state.lastId then
+              hasLast = true
+            end
+            if hasOrder then
+              local name = normalizeName(entryName(entry, id))
+              local rank = nil ~= name and order[name] or nil
+              if nil ~= rank and (nil == bestOrder or rank < bestOrder) then
+                preferredEntry, preferredId, preferredIndex, bestOrder = entry, id, index, rank
+              end
+            end
+          end
+        end
+        if nil == firstId then
+          return
+        end
+
+        if not state.synced then
+          state.synced = true
+          state.observed = current
+        else
+          if current ~= nil and current ~= state.observed and current ~= state.autoId
+            and current ~= state.manualId and nil ~= currentEntry then
+            state.manualId = current
+            state.autoId = nil
+            state.lastSkip = nil
+            local manualName = normalizeName(entryName(currentEntry, current))
+            targetLog("manual hold id=" .. tostring(current) .. " name=" .. tostring(manualName or "?"))
+          end
+          if nil ~= state.autoId and current == state.autoId then
+            state.autoId = nil
+          end
+          state.observed = current
+        end
+
+        local chosenEntry, chosenId, chosenIndex
+        if nil ~= preferredId then
+          -- Priority names always win: even a manually picked target is
+          -- switched away from while a priority name is in the list.
+          if nil ~= current and current == preferredId then
+            state.manualId = nil
+            state.lastId = nil
+            state.lastSkip = nil
+            return
+          end
+          if nil == current and state.lastId == preferredId then
+            state.manualId = nil
+            return
+          end
+          state.manualId = nil
+          chosenEntry, chosenId, chosenIndex = preferredEntry, preferredId, preferredIndex
+        else
+          if nil ~= state.manualId then
+            if nil ~= current and current == state.manualId and nil ~= currentEntry then
+              state.lastId = nil
+              state.lastSkip = nil
+              return
+            end
+            state.manualId = nil
+          end
+          if nil ~= current and nil ~= currentEntry then
+            state.lastId = nil
+            state.lastSkip = nil
+            return
+          elseif nil == current and hasLast then
+            return
+          else
+            chosenEntry, chosenId, chosenIndex = firstEntry, firstId, firstIndex
+          end
+        end
+
+        local ok, done, reason = pcall(selectTarget, chosenEntry, chosenId)
+        if not ok then
+          local message = tostring(done)
+          if state.lastError ~= message then
+            state.lastError = message
+            targetLog("select error: " .. message)
+          end
+          return
+        end
+        if done then
+          state.lastId = chosenId
+          state.autoId = chosenId
+          state.lastSkip = nil
+          state.lastError = nil
+          local name = entryName(chosenEntry, chosenId)
+          targetLog("selected id=" .. tostring(chosenId) .. " name=" .. tostring(name or "?")
+            .. " index=" .. tostring(chosenIndex)
+            .. (nil ~= bestOrder and (" order=" .. tostring(bestOrder)) or ""))
+        elseif state.lastSkip ~= tostring(reason) then
+          state.lastSkip = tostring(reason)
+          targetLog("skipped: " .. tostring(reason))
+        end
+      end
+
+      local buildUi, togglePanel, refreshPanel, updateUiFromView
+
+      local function ensureTimer()
+        state.token = state.token + 1
+        local token = state.token
+        local function tick()
+          if token ~= state.token then
+            return
+          end
+          local view = state.view
+          if view ~= nil then
+            if isOn() then
+              local targetListObj = view.targetListObj
+              local active = targetListObj ~= nil and targetListObj.activeSelf == true
+              if not active then
+                local ok, err = pcall(function()
+                  view:RefreshTargetList(false)
+                end)
+                if ok then
+                  state.lastError = nil
+                elseif state.lastError ~= tostring(err) then
+                  state.lastError = tostring(err)
+                  targetLog("refresh error: " .. tostring(err))
+                end
+              end
+            end
+            if nil == state.ui then
+              pcall(buildUi, view)
+            end
+            if nil ~= updateUiFromView then
+              pcall(updateUiFromView)
+            end
+          end
+          targetSchedule(k_RefreshMs, tick)
+        end
+        targetSchedule(k_RefreshMs, tick)
+      end
+
+      local function wrapAfter(holder, key, callback)
+        if type(holder) ~= "table" then
+          return false
+        end
+        local original = holder[key]
+        if type(original) ~= "function" then
+          return false
+        end
+        holder[key] = function(...)
+          local args = table.pack(...)
+          local results = table.pack(original(table.unpack(args, 1, args.n)))
+          local ok, err = xpcall(function()
+            callback(table.unpack(args, 1, args.n))
+          end, debug.traceback)
+          if not ok then
+            targetLog(key .. " error: " .. tostring(err))
+          end
+          return table.unpack(results, 1, results.n)
+        end
+        return true
+      end
+
+      local function listTargets()
+        local targets = {}
+        local view = state.view
+        local list = view ~= nil and view.m_targetObjectList or nil
+        if type(list) ~= "table" then
+          return targets
+        end
+        for index = 1, #list do
+          local entry = list[index]
+          local id = entryId(entry)
+          if nil ~= id then
+            local name = normalizeName(entryName(entry, id))
+            if nil ~= name then
+              targets[#targets + 1] = {id = id, name = name, index = index}
+            end
+          end
+        end
+        return targets
+      end
+
+      local function afterNamesChanged()
+        savePreferredNames()
+        state.lastId = nil
+        state.lastSkip = nil
+        state.manualId = nil
+        state.uiSig = nil
+        if nil ~= refreshPanel and state.ui ~= nil and state.uiOpen then
+          pcall(refreshPanel)
+        end
+        if state.view ~= nil then
+          pcall(function()
+            state.view:RefreshTargetList(false)
+          end)
+        end
+      end
+
+      local function addPreferred(name)
+        name = normalizeName(name)
+        if nil == name or nil ~= nameIndex(name) or #state.names >= k_MaxNames then
+          return
+        end
+        state.names[#state.names + 1] = name
+        targetLog("priority add name=" .. name .. " order=" .. tostring(#state.names))
+        afterNamesChanged()
+      end
+
+      local function removePreferred(index)
+        local name = state.names[index]
+        if nil == name then
+          return
+        end
+        table.remove(state.names, index)
+        targetLog("priority remove name=" .. name)
+        afterNamesChanged()
+      end
+
+      local function movePreferred(index, delta)
+        local target = index + delta
+        local name = state.names[index]
+        if nil == name or target < 1 or target > #state.names then
+          return
+        end
+        state.names[index], state.names[target] = state.names[target], state.names[index]
+        targetLog("priority move name=" .. name .. " order=" .. tostring(target))
+        afterNamesChanged()
+      end
+
+      local function makeKit(ui, font)
+        local Core = SGEngine.Core.ForLuaUtility
+        local K = {
+          rectType = typeof(UnityEngine.RectTransform),
+          shapeType = typeof(SGEngine.UI.SGRoundedRect),
+          textType = typeof(SGEngine.UI.SGText),
+          buttonType = typeof(SGEngine.UI.SGButton),
+          TextAnchor = UnityEngine.TextAnchor,
+          Core = Core,
+        }
+
+        function K.node(name, parent)
+          local go = UnityEngine.GameObject.New(name)
+          local rect = Core.GetOrAddComponent(go, K.rectType)
+          CommonUtil.ResetTransform(go.transform, parent)
+          return go, rect
+        end
+
+        function K.centered(rect, width, height, x, y)
+          rect.anchorMin = Vector2.New(0.5, 0.5)
+          rect.anchorMax = Vector2.New(0.5, 0.5)
+          rect.pivot = Vector2.New(0.5, 0.5)
+          rect.sizeDelta = Vector2.New(width, height)
+          rect.anchoredPosition = Vector2.New(x or 0, y or 0)
+        end
+
+        function K.blocker(go, onClick)
+          ui:AddButtonListener(Core.GetOrAddComponent(go, K.buttonType), onClick or function()
+          end)
+        end
+
+        function K.scroll(parent, x, y, width, height)
+          local viewportGo, viewportRect = K.node("List", parent)
+          viewportRect.anchorMin = Vector2.New(0, 1)
+          viewportRect.anchorMax = Vector2.New(0, 1)
+          viewportRect.pivot = Vector2.New(0, 1)
+          viewportRect.sizeDelta = Vector2.New(width, height)
+          viewportRect.anchoredPosition = Vector2.New(x, -y)
+          local maskType = System.Type.GetType("UnityEngine.UI.RectMask2D, UnityEngine.UI")
+          if nil ~= maskType then
+            Core.GetOrAddComponent(viewportGo, maskType)
+          end
+          local viewportImage = Core.GetOrAddComponent(viewportGo, typeof(SGEngine.UI.SGImage))
+          viewportImage.IsEmpty = true
+          viewportImage.raycastTarget = true
+          local contentGo, contentRect = K.node("Content", viewportGo.transform)
+          contentRect.anchorMin = Vector2.New(0, 1)
+          contentRect.anchorMax = Vector2.New(1, 1)
+          contentRect.pivot = Vector2.New(0.5, 1)
+          contentRect.sizeDelta = Vector2.New(0, 0)
+          local scroll = Core.GetOrAddComponent(viewportGo, typeof(UnityEngine.UI.ScrollRect))
+          scroll.viewport = viewportRect
+          scroll.content = contentRect
+          scroll.horizontal = false
+          scroll.vertical = true
+          return contentGo, contentRect
+        end
+
+        function K.layer(parent)
+          local L = {parent = parent, pools = {}, used = {}}
+
+          function L:make(kind)
+            local go, rect = K.node("BRTNW_AutoTarget_" .. kind, self.parent)
+            rect.anchorMin = Vector2.New(0, 1)
+            rect.anchorMax = Vector2.New(0, 1)
+            rect.pivot = Vector2.New(0, 1)
+            local w = {go = go, rect = rect}
+            if "box" == kind then
+              w.shape = Core.GetOrAddComponent(go, K.shapeType)
+              w.button = Core.GetOrAddComponent(go, K.buttonType)
+              ui:AddButtonListener(w.button, function()
+                if nil ~= w.onClick then
+                  w.onClick()
+                end
+              end)
+            else
+              w.text = Core.GetOrAddComponent(go, K.textType)
+              w.text.localizationKey = 2147483646
+              w.text.font = font
+              w.text.supportRichText = true
+              w.text.raycastTarget = false
+            end
+            return w
+          end
+
+          function L:take(kind)
+            self.used[kind] = (self.used[kind] or 0) + 1
+            self.pools[kind] = self.pools[kind] or {}
+            local w = self.pools[kind][self.used[kind]]
+            if nil == w then
+              w = self:make(kind)
+              self.pools[kind][self.used[kind]] = w
+            end
+            w.go:SetActive(true)
+            w.go.transform:SetAsLastSibling()
+            return w
+          end
+
+          function L:begin()
+            self.used = {}
+          end
+
+          function L:finish()
+            for kind, list in pairs(self.pools) do
+              for i = (self.used[kind] or 0) + 1, #list do
+                list[i].go:SetActive(false)
+                list[i].onClick = nil
+              end
+            end
+          end
+
+          local function at(w, x, y, width, height)
+            w.rect.sizeDelta = Vector2.New(width, height)
+            w.rect.anchoredPosition = Vector2.New(x, -y)
+            return w
+          end
+
+          function L:box(x, y, width, height, color, onClick)
+            local w = at(self:take("box"), x, y, width, height)
+            w.shape.color = color
+            w.shape.raycastTarget = nil ~= onClick
+            w.onClick = onClick
+            return w
+          end
+
+          function L:label(x, y, width, height, str, size, color, align, fit)
+            local w = at(self:take("text"), x, y, width, height)
+            w.text.text = str or ""
+            w.text.fontSize = size
+            w.text.color = color
+            w.text.alignment = align or K.TextAnchor.MiddleLeft
+            w.text.resizeTextForBestFit = true == fit
+            if fit then
+              w.text.resizeTextMinSize = math.floor(size * 0.55)
+              w.text.resizeTextMaxSize = size
+            end
+            return w
+          end
+
+          return L
+        end
+
+        return K
+      end
+
+      local function findCanvasRoot(transform)
+        local okType, rectType = pcall(function()
+          return typeof(UnityEngine.RectTransform)
+        end)
+        local topRect = nil
+        local current = transform
+        for _ = 1, 64 do
+          if nil == current then
+            break
+          end
+          if okType and nil ~= rectType then
+            local ok, component = pcall(function()
+              return current:GetComponent(rectType)
+            end)
+            if ok and nil ~= component then
+              topRect = current
+            end
+          end
+          local okParent, parent = pcall(function()
+            return current.parent
+          end)
+          if not okParent or nil == parent then
+            break
+          end
+          current = parent
+        end
+        if nil ~= topRect then
+          return topRect
+        end
+        local okTr, tr = pcall(function()
+          return transform.parent
+        end)
+        if okTr and nil ~= tr then
+          return tr
+        end
+        return nil
+      end
+
+      local function findFontFromView(view)
+        local okType, textType = pcall(function()
+          return typeof(SGEngine.UI.SGText)
+        end)
+        if not okType or nil == textType then
+          return nil
+        end
+        local roots = {view.targetObjTrigger, view.settingObj, view.settingTypeBtn5, view.targetListObj}
+        for index = 1, #roots do
+          local root = roots[index]
+          if nil ~= root then
+            local ok, found = pcall(function()
+              local tr = root.transform or root
+              return tr:GetComponentInChildren(textType)
+            end)
+            if not ok or nil == found then
+              ok, found = pcall(function()
+                local tr = root.transform or root
+                return tr:GetComponentInChildren(textType, true)
+              end)
+            end
+            if ok and nil ~= found and nil ~= found.font then
+              return found.font
+            end
+          end
+        end
+        return nil
+      end
+
+      local function findBossPresetKit()
+        local boss = root.BossPresets
+        if type(boss) ~= "table" or type(boss.Hud) ~= "function" then
+          return nil, 0
+        end
+        local ok, list = pcall(boss.Hud)
+        if not ok or type(list) ~= "table" then
+          return nil, 0
+        end
+        for index = 1, #list do
+          local h = list[index]
+          local kit = type(h) == "table" and h.kit or nil
+          if type(kit) == "table" and type(kit.layer) == "function" then
+            return kit, #list
+          end
+        end
+        return nil, #list
+      end
+
+      buildUi = function(view)
+        if state.ui ~= nil or nil == view then
+          return state.ui ~= nil
+        end
+        local bossKit, hudCount = findBossPresetKit()
+        local useBossKit = bossKit ~= nil
+        if not useBossKit then
+          if nil == state.uiHost and nil ~= view then
+            state.uiHost = view
+          end
+          if nil == state.font and nil ~= view then
+            local okFont, font = pcall(findFontFromView, view)
+            if okFont and nil ~= font then
+              state.font = font
+              state.fontSource = "view"
+            end
+          end
+        end
+        local host, font = state.uiHost, state.font
+        if (not useBossKit)
+          and (nil == host or nil == font or nil == view.targetObjTrigger or nil == view.settingObj) then
+          local note = "missing host=" .. tostring(host ~= nil) .. " font=" .. tostring(font ~= nil)
+            .. " trigger=" .. tostring(view.targetObjTrigger ~= nil) .. " setting=" .. tostring(view.settingObj ~= nil)
+            .. " source=" .. tostring(state.fontSource or "none") .. " hud=" .. tostring(hudCount)
+          if state.uiNote ~= note then
+            state.uiNote = note
+            targetLog(note)
+          end
+          return false
+        end
+        local okBuild, result = pcall(function()
+          local K
+          if useBossKit then
+            K = bossKit
+            state.fontSource = "bosspresetskit"
+          else
+            K = makeKit(host, font)
+          end
+          local function makeLayer(parent)
+            local base = K.layer(parent)
+            if not useBossKit then
+              return base
+            end
+            local L = {}
+            function L:begin() return base:begin() end
+            function L:finish() return base:finish() end
+            function L:box(x, y, width, height, color, onClick)
+              return base:box(nil, x, y, width, height, color, onClick)
+            end
+            function L:label(x, y, width, height, str, size, color, align, fit)
+              return base:label(x, y, width, height, str, size, color, align, fit)
+            end
+            return L
+          end
+          local TextAnchor = K.TextAnchor
+          local COL = {
+            bg = Color.New(0.17, 0.18, 0.22, 0.92),
+            button = Color.New(0.35, 0.64, 0.96, 1),
+            white = Color.New(1, 1, 1, 1),
+            dim = Color.New(1, 1, 1, 0.82),
+            hit = Color.New(0, 0, 0, 0),
+            clear = Color.New(0, 0, 0, 0),
+          }
+          local PW, PH = 660, 720
+
+          local triggerTransform = view.targetObjTrigger.transform
+          local rootParent = findCanvasRoot(triggerTransform) or triggerTransform.parent
+          if nil == rootParent then
+            return false
+          end
+
+          local rootGo, rootRect = K.node("BRTNW_AutoTargetUI", rootParent)
+          rootRect.anchorMin = Vector2.New(0.5, 0.5)
+          rootRect.anchorMax = Vector2.New(0.5, 0.5)
+          rootRect.pivot = Vector2.New(0.5, 0.5)
+          rootRect.sizeDelta = Vector2.New(0, 0)
+          rootRect.anchoredPosition = Vector2.New(0, 0)
+
+          local catcherGo, catcherRect = K.node("Bg", rootGo.transform)
+          K.centered(catcherRect, 6000, 6000)
+          local catcher = K.Core.GetOrAddComponent(catcherGo, K.shapeType)
+          catcher.color = COL.clear
+          catcher.raycastTarget = true
+          K.blocker(catcherGo, function()
+            togglePanel(view)
+          end)
+
+          local frameGo, frameRect = K.node("Frame", rootGo.transform)
+          K.centered(frameRect, PW, PH)
+          local frame = K.Core.GetOrAddComponent(frameGo, K.shapeType)
+          frame.color = COL.bg
+          frame.raycastTarget = true
+          K.blocker(frameGo)
+          local panel = makeLayer(frameGo.transform)
+
+          -- Trigger button appears with the white filter panel (settingObj) and
+          -- sits just outside its top-right corner.
+          local btnGo, btnRect = K.node("AutoTargetListButton", view.settingObj.transform)
+          local btnW, btnH = 190, 46
+          btnRect.anchorMin = Vector2.New(1, 1)
+          btnRect.anchorMax = Vector2.New(1, 1)
+          btnRect.pivot = Vector2.New(0, 1)
+          btnRect.sizeDelta = Vector2.New(btnW, btnH)
+          btnRect.anchoredPosition = Vector2.New(10, -8)
+          local btnShape = K.Core.GetOrAddComponent(btnGo, K.shapeType)
+          btnShape.color = COL.button
+          btnShape.raycastTarget = true
+          K.blocker(btnGo, function()
+            togglePanel(view)
+          end)
+          local btnLayer = makeLayer(btnGo.transform)
+          btnLayer:begin()
+          btnLayer:label(0, 0, btnW, btnH, "Auto Target List", 22, COL.white,
+            TextAnchor.MiddleCenter, true)
+          btnLayer:finish()
+          btnGo.transform:SetAsLastSibling()
+
+          state.ui = {
+            view = view,
+            K = K,
+            colors = COL,
+            root = rootGo,
+            rootRect = rootRect,
+            frame = frameGo,
+            panel = panel,
+            button = btnGo,
+            width = PW,
+            height = PH,
+          }
+          rootGo:SetActive(false)
+          return true
+        end)
+        if not okBuild or not result then
+          if not okBuild then
+            targetLog("ui build error: " .. tostring(result))
+          end
+          state.ui = nil
+          return false
+        end
+        targetLog("ui ready fontSource=" .. tostring(state.fontSource or "none"))
+        return true
+      end
+
+      refreshPanel = function()
+        local ui = state.ui
+        if nil == ui then
+          return
+        end
+        local panel, COL, K = ui.panel, ui.colors, ui.K
+        local TextAnchor = K.TextAnchor
+        local PW, PH = ui.width, ui.height
+        panel:begin()
+        panel:label(24, 14, PW - 110, 44, "Auto Target List", 30, COL.white, TextAnchor.MiddleLeft)
+        panel:label(PW - 64, 14, 44, 44, "X", 28, COL.white, TextAnchor.MiddleCenter)
+        panel:box(PW - 68, 14, 52, 44, COL.hit, function()
+          togglePanel(ui.view)
+        end)
+        panel:label(24, 60, PW - 48, 30, "Lowest order is chosen first. Tap a target to add it.", 20, COL.dim,
+          TextAnchor.MiddleLeft, true)
+        local colL, colR, colW = 24, 344, 292
+        local headY = 102
+        panel:label(colL, headY, colW, 30, "Priority names (" .. tostring(#state.names) .. ")", 23, COL.white,
+          TextAnchor.MiddleLeft)
+        panel:label(colR, headY, colW, 30, "Current targets (tap to add)", 23, COL.white, TextAnchor.MiddleLeft)
+        local y = headY + 34
+        local rowH, pitch = 32, 36
+        local maxRows = math.max(0, math.floor((PH - y - 12) / pitch))
+        for orderIndex = 1, #state.names do
+          if orderIndex > maxRows then
+            break
+          end
+          local name = state.names[orderIndex]
+          local ry = y + (orderIndex - 1) * pitch
+          panel:label(colL, ry, 160, rowH, "#" .. tostring(orderIndex) .. " " .. name, 21, COL.white,
+            TextAnchor.MiddleLeft, true)
+          local bx = colL + 164
+          panel:label(bx, ry, 36, rowH, "UP", 18, COL.white, TextAnchor.MiddleCenter)
+          panel:label(bx + 38, ry, 36, rowH, "DN", 18, COL.white, TextAnchor.MiddleCenter)
+          panel:label(bx + 76, ry, 28, rowH, "X", 20, COL.white, TextAnchor.MiddleCenter)
+          local captured = orderIndex
+          panel:box(bx, ry, 36, rowH, COL.hit, function()
+            movePreferred(captured, -1)
+          end)
+          panel:box(bx + 38, ry, 36, rowH, COL.hit, function()
+            movePreferred(captured, 1)
+          end)
+          panel:box(bx + 76, ry, 28, rowH, COL.hit, function()
+            removePreferred(captured)
+          end)
+        end
+        if #state.names == 0 then
+          panel:label(colL, y, colW, rowH, "No priority names yet.", 21, COL.dim, TextAnchor.MiddleLeft)
+        elseif #state.names > maxRows then
+          panel:label(colL, y + maxRows * pitch, colW, rowH,
+            "+" .. tostring(#state.names - maxRows) .. " more", 19, COL.dim, TextAnchor.MiddleLeft)
+        end
+        local targets = listTargets()
+        for targetIndex = 1, #targets do
+          if targetIndex > maxRows then
+            break
+          end
+          local target = targets[targetIndex]
+          local ry = y + (targetIndex - 1) * pitch
+          local added = nil ~= nameIndex(target.name)
+          local text = tostring(target.index) .. ". " .. target.name .. (added and "  [added]" or "  +")
+          panel:label(colR, ry, colW, rowH, text, 21, added and COL.dim or COL.white,
+            TextAnchor.MiddleLeft, true)
+          if not added then
+            local addName = target.name
+            panel:box(colR, ry, colW, rowH, COL.hit, function()
+              addPreferred(addName)
+            end)
+          end
+        end
+        if #targets == 0 then
+          panel:label(colR, y, colW, rowH, "No targets in the list right now.", 21, COL.dim,
+            TextAnchor.MiddleLeft, true)
+        elseif #targets > maxRows then
+          panel:label(colR, y + maxRows * pitch, colW, rowH,
+            "+" .. tostring(#targets - maxRows) .. " more", 19, COL.dim, TextAnchor.MiddleLeft)
+        end
+        panel:finish()
+      end
+
+      updateUiFromView = function()
+        if state.ui == nil or not state.uiOpen or nil == refreshPanel then
+          return
+        end
+        local parts = {}
+        local targets = listTargets()
+        for index = 1, #targets do
+          local target = targets[index]
+          parts[#parts + 1] = tostring(target.index) .. ":" .. target.name
+        end
+        local sig = table.concat(parts, "|")
+        if sig ~= state.uiSig then
+          state.uiSig = sig
+          local ok, err = pcall(refreshPanel)
+          if not ok then
+            targetLog("panel error: " .. tostring(err))
+          end
+        end
+      end
+
+      togglePanel = function(view)
+        if state.ui == nil and not buildUi(view) then
+          return
+        end
+        local ui = state.ui
+        if nil == ui then
+          return
+        end
+        state.uiOpen = not state.uiOpen
+        ui.root:SetActive(state.uiOpen)
+        if state.uiOpen then
+          ui.root.transform:SetAsLastSibling()
+          if type(view.RefreshTargetList) == "function" then
+            pcall(function()
+              view:RefreshTargetList(false)
+            end)
+          end
+          state.uiSig = nil
+          local ok, err = pcall(refreshPanel)
+          if not ok then
+            targetLog("panel error: " .. tostring(err))
+          end
+          updateUiFromView()
+        end
+      end
+
+      F:OnModule("MainGame/UI/Module/GuildGVG/View/TargetListView", function(View)
+        wrapAfter(View, "OnOpen", function(self)
+          if state.ui ~= nil then
+            pcall(function()
+              if nil ~= state.ui.root then
+                UnityEngine.Object.Destroy(state.ui.root)
+              end
+              if nil ~= state.ui.button then
+                UnityEngine.Object.Destroy(state.ui.button)
+              end
+            end)
+            state.ui = nil
+            state.uiOpen = false
+            state.uiSig = nil
+          end
+          state.view = self
+          state.lastId = nil
+          state.lastSkip = nil
+          state.lastError = nil
+          state.synced = false
+          state.observed = nil
+          state.autoId = nil
+          state.manualId = nil
+          local okOpenUi, openedUi = pcall(buildUi, self)
+          targetLog("open uiHost=" .. tostring(state.uiHost ~= nil) .. " font=" .. tostring(state.font ~= nil)
+            .. " ui=" .. tostring(state.ui ~= nil) .. " ok=" .. tostring(okOpenUi and openedUi == true))
+          ensureTimer()
+        end)
+        wrapAfter(View, "OnClose", function(self)
+          if state.view == self then
+            if state.uiOpen and state.ui ~= nil then
+              state.uiOpen = false
+              pcall(function()
+                state.ui.root:SetActive(false)
+              end)
+            end
+            state.view = nil
+            state.token = state.token + 1
+            state.lastId = nil
+            state.manualId = nil
+          end
+        end)
+        wrapAfter(View, "RefreshTargetList", function(self)
+          if not isOn() then
+            return
+          end
+          refreshAuto(self)
+          updateUiFromView()
+        end)
+      end)
+
+      local function bindFontHost(moduleName)
+        F:OnModule(moduleName, function(View)
+          wrapAfter(View, "OnInit", function(self)
+            if nil ~= self.num and nil ~= self.num.font then
+              state.font = self.num.font
+              state.fontSource = "host"
+            end
+            state.uiHost = self
+            if nil ~= state.view and nil == state.ui then
+              pcall(buildUi, state.view)
+            end
+          end)
+        end)
+      end
+      bindFontHost("MainGame/UI/Module/Main/View/DwonRightView")
+      bindFontHost("MainGame/UI/Module/Main/PCView/SkillView_PC")
+
+      F.AutoTarget = {
+        Add = addPreferred,
+        Remove = removePreferred,
+        Move = movePreferred,
+        List = function()
+          local out = {}
+          for index = 1, #state.names do
+            out[index] = state.names[index]
+          end
+          return out
+        end,
+        Open = function()
+          if nil ~= state.view then
+            togglePanel(state.view)
+          end
+        end,
+      }
+    end)
+
+    if not okDefine then
+      log("TARGET_AUTO_SELECT define error: " .. tostring(errDefine))
+      return false
+    end
+    return true
+  end
+
+  installTargetAuto()
+
   local originalRun = boss.Run
   function boss.Run(plan, options)
     local appliedKey = type(plan) == "table" and plan.key or nil

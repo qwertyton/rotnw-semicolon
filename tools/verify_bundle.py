@@ -58,7 +58,7 @@ for label, blob in [("base outer", s0["Main.lua"]), ("patched outer", s1["Main.l
 patched = s1["Main.lua"]
 wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
-assert META["featureVersion"] == "0.4.7"
+assert META["featureVersion"] == "0.7.0"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]

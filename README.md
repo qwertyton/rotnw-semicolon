@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.4.7)
+# rotnw-semicolon (v0.7.0)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -14,6 +14,35 @@
 > scheme ปัจจุบันเหมือนเดิม
 
 ใช้รายการ trait ที่บันทึกไว้ในแผนของ Apocalypse Auto / Absorb Plan ตามปกติ
+
+## Auto Target Select + Priority Target List (v0.5.0+, UI v0.6.0)
+
+เพิ่มฟีเจอร์ **Auto Target Select** เปิด/ปิดได้ใน BetterRTNW Settings > Features > Tools:
+
+- เฝ้าดูรายการเป้าหมายในเกม (`MainGame/UI/Module/GuildGVG/View/TargetListView`)
+  และเลือกเป้าหมายอัตโนมัติ
+- **UI จัดการรายชื่อเป้าหมายหลัก (v0.6.0):** เปิดรายการเป้าหมายในเกม → กดไอคอนเฟือง →
+  กดปุ่ม **Auto Target List** จะเปิดหน้าต่างในเกมแสดง:
+  - **Priority names** รายชื่อเป้าหมายหลักพร้อมลำดับ `#1, #2, ...` และปุ่ม `UP` / `DN` / `X`
+    (เลื่อนลำดับขึ้น/ลง และลบชื่อออกจาก list) — ระบบจะเลือกชื่อที่อยู่ **ลำดับน้อยที่สุด**
+    ที่ปรากฏในรายการเป้าหมายก่อนเสมอ (บันทึกเป็นรายการคั่นบรรทัดใน `PlayerPrefs`
+    คีย์ `BRTNW_AutoTarget_Name`)
+  - **Current targets** รายชื่อทั้งหมดที่อยู่ในรายการเป้าหมายปัจจุบัน กดที่ชื่อเพื่อเพิ่มเข้า
+    Priority names (ชื่อที่เพิ่มแล้วจะแสดง `[added]`)
+  - ถ้าไม่มีชื่อใน Priority names ที่อยู่ในรายการ จะ fallback ไปเลือกเป้าหมายแรกตามลำดับของเกม
+- Priority names ชนะเสมอ: ถ้ามีชื่อใน Priority names ปรากฏในรายการเป้าหมาย ระบบจะสลับไป
+  โจมตีเป้าหมายนั้นทันที (ลำดับน้อยสุดก่อน) แม้ผู้เล่นจะกดเลือกเป้าหมายอื่นเองอยู่ก่อนแล้ว
+  หรือเป้าหมายนั้นเพิ่งเข้ามาในรายการภายหลัง
+- manual hold มีผลเฉพาะเมื่อไม่มีชื่อใน Priority names อยู่ในรายการ: ถ้าผู้เล่นแตะเลือก
+  เป้าหมายอื่นเอง ระบบจะยึดเป้าหมายนั้นไว้ตราบใดที่ยังอยู่ในรายการ แล้วค่อยกลับไปใช้
+  Priority names อัตโนมัติเมื่อมี priority target เข้ามาหรือเป้าหมายนั้นหลุดจากรายการ
+- รีเฟรชรายการในเบื้องหลังทุก 1 วินาทีแม้แผงรายการเป้าหมายจะถูกพับอยู่
+- เรียก API เดียวกับปุ่มเลือกเป้าหมายในรายการ (`XHSGObjectBridge.SetSkillTargetId`
+  + event `k_HeroSelectTarget` + `OperateModel:SetCurLockTarget`) และรองรับรุ่นเก่าที่ใช้
+  `ObjectManager.m_Hero.m_XHSkillComponent:SetSkillTargetID`
+- ข้ามเมื่อเกมอยู่ในเงื่อนไขเดียวกับปุ่มเลือกในรายการ (team follow / dungeon automation)
+- ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `TARGET_AUTO_SELECT`
+  (มี `priority add/remove/move`, `manual hold`, `selected ... order=...`)
 
 ## สิ่งที่ต้องรู้ก่อนใช้
 
@@ -180,7 +209,41 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
-- ยังรอการยืนยัน Absorb Plan + Apply ในเกมจริงหลังติดตั้ง v0.4.7
+- 2026-12-20: build v0.7.0 แก้ Auto Target Select สลับไปเป้าหมาย priority แล้วเด้งกลับเป้าหมายเดิม:
+  เรียก `OperateModel:SetCurLockTarget(id)` ควบคู่กับ `SetSkillTargetId` + `k_HeroSelectTarget`
+  เพื่อล็อกเป้าหมายให้ค้างอยู่ที่ priority name (log เตือน `SetCurLockTarget missing/error` ถ้า API ไม่พร้อม)
+- 2026-12-20: build v0.6.9 แก้ Auto Target Select ไม่ยอมสลับไปโจมตี Priority names
+  ขณะที่กำลัง fix เป้าหมายอื่นอยู่ (manual hold เคยชนะ priority): ตอนนี้ Priority names
+  ชนะ manual hold เสมอเมื่อชื่อนั้นอยู่ในรายการ รวมถึงตอนที่ priority target เพิ่งเข้ามาใหม่
+  และเพิ่มเทสต์ `tools\test_target_auto.py` เป็น 13 scenarios
+- 2026-12-20: build v0.6.8 ปุ่ม Auto Target List เป็นลูกของ settingObj (แสดงเฉพาะตอนกดเฟือง)
+  วางไว้มุมขวาบนของกล่องตัวกรองสีขาว (anchor 1,1 pivot 0,1 offset 10,-8) พื้นหลังสีฟ้า ตัวหนังสือขาว
+- 2026-12-20: build v0.6.7 ย้ายปุ่ม Auto Target List ไปอยู่ข้างปุ่มเฟือง (settingBtn)
+  ในแถวหัวรายการเป้าหมาย และเปลี่ยนพื้นหลังปุ่มเป็นสีฟ้า (0.35/0.64/0.96)
+- 2026-12-20: build v0.6.6 เพิ่มพื้นหลังเทาโปร่งแสง (สี 0.17/0.18/0.22 alpha 0.92)
+  ให้หน้าต่าง Auto Target List โดยคงตัวหนังสือสีขาวและเลย์เอาต์เดิม
+- 2026-12-20: build v0.6.5 เปลี่ยน UI Auto Target List เป็นตัวหนังสือสีขาวล้วน
+  ไม่มีพื้นหลัง/กรอบ/แถบสี (ปุ่มเป็น hit box โปร่งใส) แสดงเป็น 2 คอลัมน์ Priority names | Current targets
+  เลิกใช้ ScrollRect และเพิ่ม log `panel error` ถ้า redraw ผิดพลาด
+- 2026-12-20: build v0.6.4 แก้หน้าต่าง Auto Target List ถูก UI เกมบัง/แสดงทับ:
+  attach modal ไว้ใต้ RectTransform root สูงสุด (Canvas root) แทน parent ที่ต่ำกว่า
+  และตั้งเป็น last sibling ทุกครั้งที่เปิด
+- 2026-12-20: build v0.6.3 แก้ตัวหนังสือ UI ไม่แสดง: ใช้ kit/font ของ Boss Presets HUD โดยตรง
+  (`h.kit.layer`) เป็นหลัก และ fallback ใช้ makeKit เดิม พร้อม log `fontSource=bosspresetskit`
+- 2026-12-20: build v0.6.2 แก้ตัวหนังสือ UI ไม่แสดง: ใช้ font/UI host จาก Boss Presets HUD
+  (`BRTNW.BossPresets.Hud()`) เป็นหลัก ซึ่งเป็น font ชุดเดียวกับ UI ที่แสดงผลได้จริง
+  พร้อม log `ui ready fontSource=...`
+- 2026-12-20: build v0.6.1 แก้ปุ่ม Auto Target List ไม่แสดง: เพิ่ม fallback หา font จาก
+  SGText ของ TargetListView เอง (ไม่พึ่ง DwonRightView/SkillView_PC OnInit อย่างเดียว)
+  และเพิ่ม log `TARGET_AUTO_SELECT open ...` / `ui ready` / `missing ...`
+- 2026-12-20: build v0.6.0 เพิ่ม UI ในเกม **Auto Target List** (ปุ่มในแผงเฟืองของรายการเป้าหมาย)
+  จัดการ Priority names หลายชื่อ เลือกลำดับน้อยสุดก่อน มีปุ่ม UP/DN/X และแสดง Current targets
+  ทั้งหมด กดเพิ่มเข้าลิสต์ได้ พร้อม manual hold และ `tools\test_target_auto.py` (12 scenarios)
+- 2026-12-20: build v0.5.1 เพิ่มการจำชื่อผู้เล่นเป้าหมายจากการแตะชื่อในรายการเป้าหมาย
+  (ต่อมา v0.6.0 เปลี่ยนเป็น Priority names list ใน UI)
+- 2026-12-20: build v0.5.0 เพิ่มฟีเจอร์ Auto Target Select ใน `src\bridge.lua`
+  พร้อม `tools\test_target_auto.py` และผ่านการทดสอบ offline ชุดเดิมทั้งหมด
+- ยังรอการยืนยัน Absorb Plan + Apply และ Auto Target Select + UI ในเกมจริงหลังติดตั้ง v0.6.1
 
 ## Develop / Build
 
@@ -192,7 +255,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
-  ใช้ scheme ปัจจุบันเท่านั้น ไม่สลับ scheme)
+  ใช้ scheme ปัจจุบันเท่านั้น ไม่สลับ scheme) และ define ฟีเจอร์ Auto Target Select
+  (`BRTNW.Define("auto_target_select", ...)`, hook `TargetListView.OnOpen` /
+  `OnClose` / `RefreshTargetList`)
 - `dist\BRTNW_Main.bundle` - loader bundle ที่แพตช์แล้ว
 - `dist\patch.json` - hash และ metadata ของ patch
 - `tools\build_patch.py` - compile `src\boss_presets.lua` เป็น Lua 5.4.4 bytecode
@@ -201,6 +266,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
 - `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (19 scenarios)
+- `tools\test_target_auto.py` - ทดสอบ logic + UI smoke ของ Auto Target Select ใน Lua mock (13 scenarios)
 - `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan
 - `tools\test_runtime_wrapper.py` - ทดสอบ wrapper + bridge ใน tolua.dll VM
 - `tools\load_with_tolua.py` - ตรวจว่า outer chunk โหลดได้ใน tolua.dll จริง
@@ -210,20 +276,20 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.4.7)
+### Hash สำคัญของ build ปัจจุบัน (v0.7.0)
 
 - Standalone EXE SHA-256:
-  `2C24D94311A0D8DFD0694763DA5E0D713067C034DC80BC57EE28C31E2053D896`
+  `2DEC5128CF0E6CA3D147099D86F6B7584CBE6C82EAB1599A418F63713FFF2D6C`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `5F7961583A47958F561C6B072FA86F5BF6767C32611A2829C4BBB2C88390BC94`
+  `5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE`
 - Boss Presets source SHA-256:
   `8744975B5AD5CD569A944D3863DA45D8A7E665B7BD719A81DD8CE3793F1A9DEB`
 - Boss Presets proto 40 SHA-256:
   `CC19163E09908AAEA03CB5A66D8716D30F0F40BD2EF50F36C4737DA12F4FDDB2`
 - Bridge wrapper SHA-256:
-  `AF526A94BE260B81C2AF0DE6A031DAE8F6654B448F0954500CFF668885FCF79B`
+  `39E98821148F60DE9EF6C75D1CF0ED7A01F8753A541B2995841FB8366502FDD5`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
   - `254718942528803B50FDEC416C513A0F6542AFFA8F0CE46C0C83DC1DC4EF3183` (v1)
   - `F38568DB38EA09904895FD4B4DD860D7DFEE32E1D905C74E6CD5140A78A5AF4F` (pre-release v2)
@@ -233,12 +299,28 @@ BOSS_PRESETS_ABSORB rpc failed ...
   - `72923D52862900665472B0D1FD90E0FA7E4AA3713ADB5D863545160A4C3B6A87` (v0.4.1)
   - `8C5E7070A9F80D336C30CD63BB21896B3CB82375E5284D39AAF28F75D7D13CF9` (v0.4.2)
   - `0D3418953CE332CD598C9293094AA5EDCF78E4811879D8A7BE609B0E9D2F79E6` (v0.4.3)
+  - `5F7961583A47958F561C6B072FA86F5BF6767C32611A2829C4BBB2C88390BC94` (v0.4.7)
+  - `88C0FF618D6F0E26A7835DC16600264746CEBF47FAEFA8618D0BC780D3DD7FC4` (v0.5.0 build แรก)
+  - `D03EBD0433A6950C7ABBBF0185407CB573AE85BDD54CD19DB65B62E852F7DDCD` (v0.5.1)
+  - `F423D50654F0F26B994B1947BBF365FE00F71723EEBD2156792665F0D335729A` (v0.6.0)
+  - `45CE38A2FCED1D7BC1A3476C835F9B1C9720EC92B0E8713A320B9DC31320D611` (v0.6.1)
+  - `B64E97A150E2EFEB0AEAC05D1CFCB65C42447C7F1923C5D137C8364E3BC70757` (v0.6.2)
+  - `C11A35274038B11C10062BED7AA3DF45434A0D140B64DC6D153CC4A532551846` (v0.6.3)
+  - `A27C271413888BDA1E2311FC0008EFC722B239C8E112BF327D1F67612D1E0C21` (v0.6.4)
+  - `5F159088755A0D2E345F660928776DBF6EB99D08974E7DF7BAF202A44D01D5BB` (v0.6.5)
+  - `264017B0E73168A3C25AC2C188C657800F68FB153605A705340A1CD7E2FFBCC8` (v0.6.6)
+  - `99293BD94CD6E06F611CED3826C28E21304FA973827BF4EBAFB4523B801A0B3F` (v0.6.7)
+  - `1F086BAC60EC4A4BBA2CB4EC367DFDA93EA2A388144D9E885AE917192DA18846` (v0.6.8)
+  - `83D63574090881945850E4EA33FAF4448D70F0BAB11DA48BCEF2BE4E9C25A07A` (v0.6.9)
 
 ### คำสั่ง build และทดสอบ
 
 ```powershell
-cd D:\BetterRTNW-win-x64\absorb-after-boss-preset
+cd D:\project\rotnw-semicolon
+# ถ้าไม่พบ tools\py310 ให้ชี้ Py310/Lupa 1.11 (Lua 5.4.4) เองก่อน build
+$env:RTNW_LUA544_PYTHON = "D:\BetterRTNW-win-x64\tools\py310\python\python.exe"
 python tools\test_bridge.py
+python tools\test_target_auto.py
 python tools\test_boss_presets.py
 python tools\build_patch.py
 python tools\verify_bundle.py
