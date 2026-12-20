@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.7.1)
+# rotnw-semicolon (v0.7.2)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -29,6 +29,7 @@
     คีย์ `BRTNW_AutoTarget_Name`)
   - **Current targets** รายชื่อทั้งหมดที่อยู่ในรายการเป้าหมายปัจจุบัน กดที่ชื่อเพื่อเพิ่มเข้า
     Priority names (ชื่อที่เพิ่มแล้วจะแสดง `[added]`)
+  - ทั้งสองคอลัมน์เลื่อนแยกอิสระด้วยล้อเมาส์หรือลากเลื่อน และแสดงรายการครบทุกแถว
   - ถ้าไม่มีชื่อใน Priority names ที่อยู่ในรายการ จะ fallback ไปเลือกเป้าหมายแรกตามลำดับของเกม
 - Priority names ชนะเสมอ: ถ้ามีชื่อใน Priority names ปรากฏในรายการเป้าหมาย ระบบจะสลับไป
   โจมตีเป้าหมายนั้นทันที (ลำดับน้อยสุดก่อน) แม้ผู้เล่นจะกดเลือกเป้าหมายอื่นเองอยู่ก่อนแล้ว
@@ -150,7 +151,7 @@ D:\rotnw-semicolon\
 
 ### การอัปเกรดจากรุ่นเก่า
 
-รองรับการอัปเกรดจาก loader ที่แพตช์ไว้ก่อนหน้า (v1, pre-release v2, v0.2.0 ถึง v0.7.0)
+รองรับการอัปเกรดจาก loader ที่แพตช์ไว้ก่อนหน้า (v1, pre-release v2, v0.2.0 ถึง v0.7.1)
 โดยตรวจไฟล์สำรอง loader เดิมที่ถูกต้องจาก:
 
 - `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\base-BRTNW_Main.bundle`
@@ -209,6 +210,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-20: build v0.7.2 แก้ Auto Target List เลื่อนรายการไม่ได้:
+  แยก Priority names และ Current targets เป็น ScrollRect อิสระต่อกัน รองรับล้อเมาส์และลากเลื่อน,
+  แสดงครบทุกแถว (ไม่มี `+N more`), คงตำแหน่ง scroll ตอน refresh และรีเซ็ตเมื่อเปิดแผง
+  พร้อมรองรับอัปเกรดจาก loader v0.7.1 เดิม (`5296D8F3...`)
 - 2026-12-20: build v0.7.1 แก้ Absorb หลัง Apply ไม่เปลี่ยน/เปลี่ยนไม่ครบ:
   Apply ใหม่ระหว่าง absorb ทำงานจะแทนรอบเดิม, slot ที่ไม่ได้ตั้ง Absorb Plan ใช้ global plan ต่อ,
   key 6/6a ใช้รายการร่วมกัน, timeout/error ต่อ move มี retry แล้วข้าม slot แทนการ abort ทั้งงาน,
@@ -271,7 +276,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
 - `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (19 scenarios)
-- `tools\test_target_auto.py` - ทดสอบ logic + UI smoke ของ Auto Target Select ใน Lua mock (13 scenarios)
+- `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
 - `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan
 - `tools\test_runtime_wrapper.py` - ทดสอบ wrapper + bridge ใน tolua.dll VM
 - `tools\load_with_tolua.py` - ตรวจว่า outer chunk โหลดได้ใน tolua.dll จริง
@@ -281,21 +286,22 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.7.1)
+### Hash สำคัญของ build ปัจจุบัน (v0.7.2)
 
 - Standalone EXE SHA-256:
-  `F329CCF17814974DBD954ADDCAC5EE2896FD371AE0EFFA3C4D5C2038CF9AF083`
+  `40E0BE96D0EB9170D120872448CFEB7C06D73DFEA3773E85192BBCDCC81F75A6`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034`
+  `D6453B00556E6094305AFEDED8691C7FC41D8BDCF86500568933DEF4A34A4BC3`
 - Boss Presets source SHA-256:
   `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
   `A39FD95E2289592F74F9F7E6DF090640074B5E9CC5CC7B3D72E021A4F7C2778F`
 - Bridge wrapper SHA-256:
-  `61F2A687B109939F88AC019D8918D14CC2C78F6409003EEEFEF9A3B1691F4B5F`
+  `5CB57E4EE15A50236F21B62153B32C4C590C2B5EEAD05B6519CEF3CC9A20ADD6`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034` (v0.7.1)
   - `5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE` (v0.7.0)
   - `254718942528803B50FDEC416C513A0F6542AFFA8F0CE46C0C83DC1DC4EF3183` (v1)
   - `F38568DB38EA09904895FD4B4DD860D7DFEE32E1D905C74E6CD5140A78A5AF4F` (pre-release v2)

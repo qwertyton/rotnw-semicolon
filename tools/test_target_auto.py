@@ -200,6 +200,7 @@ local function makeEnv(opts)
 
   if opts.withUi then
     env.clickables = {}
+    env.gos = {}
     local rectType, shapeType, textType, buttonType, imageType = {t="rect"}, {t="shape"}, {t="text"}, {t="button"}, {t="image"}
     local function newGo(name)
       local go = {name = name, active = true, comps = {}}
@@ -210,6 +211,7 @@ local function makeEnv(opts)
       function go:GetComponent(t) return self.comps[t] end
       go.comps[rectType] = {anchorMin={x=0,y=0}, anchorMax={x=0,y=0}, pivot={x=0,y=0},
         sizeDelta={x=100,y=40}, anchoredPosition={x=0,y=0}}
+      env.gos[#env.gos + 1] = go
       return go
     end
     env.newGo = newGo
@@ -575,6 +577,136 @@ do
   env.feature.AutoTarget.Add("Bravo")
   assert_equal(env.feature.AutoTarget.List()[1], "Bravo", "panel redraw survived add")
   assert_true(includes(env.logs, "priority add name=Bravo order=1"), "add log")
+end
+
+-- 14. Both columns scroll independently and render every row.
+do
+  local priority = {}
+  for i = 1, 20 do
+    priority[i] = string.format("P%02d", i)
+  end
+  local env = makeEnv({withUi = true,
+    prefsData = {BRTNW_AutoTarget_Name = table.concat(priority, "\n")}})
+  local hostClass = {OnInit = function(self) end}
+  env.modules["MainGame/UI/Module/Main/View/DwonRightView"](hostClass)
+  local host = env.makeHost()
+  hostClass.OnInit(host)
+  local view = env:loadView()
+  env.viewList = {}
+  for i = 1, 40 do
+    local id = 1000 + i
+    env.names[id] = string.format("Target%03d", i)
+    env.viewList[i] = id
+  end
+  view.targetObjTrigger = env.newGo("trigger")
+  local canvasGo = env.newGo("Canvas")
+  canvasGo.transform.GetComponent = function(self, t)
+    if t == env.UnityEngine.Canvas then return {__canvas = true} end
+    return nil
+  end
+  view.targetObjTrigger.transform.parent = canvasGo.transform
+  view.settingObj = env.newGo("setting")
+  view.settingTypeBtn5 = env.newGo("ref")
+  view:OnOpen()
+  local triggerButton
+  for _, entry in ipairs(env.clickables) do
+    if entry.btn.__go and entry.btn.__go.name == "AutoTargetListButton" then
+      triggerButton = entry.btn
+      break
+    end
+  end
+  assert_true(triggerButton ~= nil, "trigger button exists for scroll test")
+  triggerButton.__click()
+
+  local scrollType = env.UnityEngine.UI.ScrollRect
+  local scrolls = {}
+  for _, go in ipairs(env.gos) do
+    local comp = go.comps[scrollType]
+    if comp ~= nil then
+      scrolls[#scrolls + 1] = comp
+    end
+  end
+  assert_equal(#scrolls, 2, "both list columns use ScrollRect")
+  local leftScroll, rightScroll
+  for _, scroll in ipairs(scrolls) do
+    assert_equal(scroll.horizontal, false, "columns scroll vertically only")
+    assert_equal(scroll.vertical, true, "vertical scrolling enabled")
+    assert_equal(scroll.inertia, false, "no scroll inertia")
+    assert_equal(scroll.scrollSensitivity, 36, "scroll sensitivity")
+    if scroll.content.sizeDelta.y == 20 * 36 then
+      leftScroll = scroll
+    elseif scroll.content.sizeDelta.y == 40 * 36 then
+      rightScroll = scroll
+    end
+  end
+  assert_true(leftScroll ~= nil, "priority content holds all 20 rows")
+  assert_true(rightScroll ~= nil, "current target content holds all 40 rows")
+  assert_equal(leftScroll.viewport.sizeDelta.y, 572, "priority viewport height")
+  assert_equal(rightScroll.viewport.sizeDelta.y, 572, "target viewport height")
+  assert_true(rightScroll.content.sizeDelta.y > rightScroll.viewport.sizeDelta.y,
+    "targets overflow viewport")
+
+  local texts = {}
+  for _, go in ipairs(env.gos) do
+    local comp = go.comps[env.SGEngine.UI.SGText]
+    if comp ~= nil and comp.text ~= nil then
+      texts[comp.text] = true
+    end
+  end
+  assert_true(texts["#20 P20"] == true, "last priority row rendered")
+  assert_true(texts["40. Target040  +"] == true, "last target row rendered")
+  for text in pairs(texts) do
+    assert_true(not string.find(text, "more", 1, true), "no truncation marker: " .. tostring(text))
+  end
+
+  -- Scroll each column to a different offset; refresh must preserve both.
+  leftScroll.content.anchoredPosition = env.Vector2.New(0, 100)
+  rightScroll.content.anchoredPosition = env.Vector2.New(0, 500)
+  local rightContentGo
+  for _, go in ipairs(env.gos) do
+    if go.name == "Content" and go.transform.parent == rightScroll.__go.transform then
+      rightContentGo = go
+      break
+    end
+  end
+  assert_true(rightContentGo ~= nil, "right content node found")
+  local row40Button
+  for _, entry in ipairs(env.clickables) do
+    local go = entry.btn.__go
+    if go ~= nil and go.transform.parent == rightContentGo.transform then
+      local rect = go.comps[env.UnityEngine.RectTransform]
+      if rect ~= nil and rect.anchoredPosition.y == -39 * 36 then
+        row40Button = entry.btn
+      end
+    end
+  end
+  assert_true(row40Button ~= nil, "last target row has a click hitbox")
+  row40Button.__click()
+  assert_equal(env.feature.AutoTarget.List()[21], "Target040", "clicking last row adds priority")
+  assert_equal(rightScroll.content.anchoredPosition.y, 500, "target scroll preserved after add")
+  assert_equal(leftScroll.content.anchoredPosition.y, 100, "priority scroll preserved independently")
+  assert_equal(leftScroll.content.sizeDelta.y, 21 * 36, "priority content grew by one row")
+  local addedFound = false
+  for _, go in ipairs(env.gos) do
+    local comp = go.comps[env.SGEngine.UI.SGText]
+    if comp ~= nil and comp.text == "40. Target040  [added]" then
+      addedFound = true
+    end
+  end
+  assert_true(addedFound, "added target marked in the list")
+
+  -- Reopening the panel resets both columns to the top.
+  env.feature.AutoTarget.Open()
+  env.feature.AutoTarget.Open()
+  assert_equal(leftScroll.content.anchoredPosition.y, 0, "priority scroll reset on reopen")
+  assert_equal(rightScroll.content.anchoredPosition.y, 0, "target scroll reset on reopen")
+
+  -- Shrinking the target list clamps the scroll offset back into range.
+  rightScroll.content.anchoredPosition = env.Vector2.New(0, 800)
+  env.viewList = {env.viewList[1], env.viewList[2]}
+  view:RefreshTargetList(false)
+  assert_equal(rightScroll.content.sizeDelta.y, 2 * 36, "target content shrinks to two rows")
+  assert_equal(rightScroll.content.anchoredPosition.y, 0, "scroll clamped when targets shrink")
 end
 
 return "ALL TARGET AUTO TESTS PASSED"

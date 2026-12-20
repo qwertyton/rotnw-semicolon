@@ -1435,7 +1435,7 @@ local function install()
           scroll.content = contentRect
           scroll.horizontal = false
           scroll.vertical = true
-          return contentGo, contentRect
+          return contentGo, contentRect, viewportGo, scroll
         end
 
         function K.layer(parent)
@@ -1706,6 +1706,32 @@ local function install()
           K.blocker(frameGo)
           local panel = makeLayer(frameGo.transform)
 
+          local layout = {
+            colL = 24,
+            colR = 344,
+            colW = 292,
+            listTop = 136,
+            rowH = 32,
+            pitch = 36,
+          }
+          layout.listHeight = PH - layout.listTop - 12
+          local leftContent, leftRect, _, leftScroll = K.scroll(frameGo.transform, layout.colL,
+            layout.listTop, layout.colW, layout.listHeight)
+          local rightContent, rightRect, _, rightScroll = K.scroll(frameGo.transform, layout.colR,
+            layout.listTop, layout.colW, layout.listHeight)
+          for _, scroll in ipairs({leftScroll, rightScroll}) do
+            if nil ~= scroll then
+              pcall(function()
+                scroll.horizontal = false
+                scroll.vertical = true
+                scroll.inertia = false
+                scroll.scrollSensitivity = 36
+              end)
+            end
+          end
+          local leftList = makeLayer(leftContent.transform)
+          local rightList = makeLayer(rightContent.transform)
+
           -- Trigger button appears with the white filter panel (settingObj) and
           -- sits just outside its top-right corner.
           local btnGo, btnRect = K.node("AutoTargetListButton", view.settingObj.transform)
@@ -1739,6 +1765,13 @@ local function install()
             button = btnGo,
             width = PW,
             height = PH,
+            layout = layout,
+            leftList = leftList,
+            rightList = rightList,
+            leftContent = leftRect,
+            rightContent = rightRect,
+            leftScroll = leftScroll,
+            rightScroll = rightScroll,
           }
           rootGo:SetActive(false)
           return true
@@ -1754,6 +1787,50 @@ local function install()
         return true
       end
 
+      local function clampList(contentRect, contentHeight, viewHeight)
+        if nil == contentRect then
+          return
+        end
+        contentRect.sizeDelta = Vector2.New(0, contentHeight)
+        local ok, offset = pcall(function()
+          local pos = contentRect.anchoredPosition
+          return pos ~= nil and tonumber(pos.y) or 0
+        end)
+        if not ok or nil == offset then
+          offset = 0
+        end
+        local limit = math.max(0, contentHeight - viewHeight)
+        local clamped = offset
+        if clamped < 0 then
+          clamped = 0
+        elseif clamped > limit then
+          clamped = limit
+        end
+        if clamped ~= offset then
+          contentRect.anchoredPosition = Vector2.New(0, clamped)
+        end
+      end
+
+      local function resetPanelScroll(ui)
+        if nil == ui then
+          return
+        end
+        pcall(function()
+          if nil ~= ui.leftContent then
+            ui.leftContent.anchoredPosition = Vector2.New(0, 0)
+          end
+          if nil ~= ui.rightContent then
+            ui.rightContent.anchoredPosition = Vector2.New(0, 0)
+          end
+          if nil ~= ui.leftScroll then
+            ui.leftScroll:StopMovement()
+          end
+          if nil ~= ui.rightScroll then
+            ui.rightScroll:StopMovement()
+          end
+        end)
+      end
+
       refreshPanel = function()
         local ui = state.ui
         if nil == ui then
@@ -1762,6 +1839,9 @@ local function install()
         local panel, COL, K = ui.panel, ui.colors, ui.K
         local TextAnchor = K.TextAnchor
         local PW, PH = ui.width, ui.height
+        local layout = ui.layout
+        local colL, colR, colW = layout.colL, layout.colR, layout.colW
+        local rowH, pitch = layout.rowH, layout.pitch
         panel:begin()
         panel:label(24, 14, PW - 110, 44, "Auto Target List", 30, COL.white, TextAnchor.MiddleLeft)
         panel:label(PW - 64, 14, 44, 44, "X", 28, COL.white, TextAnchor.MiddleCenter)
@@ -1770,69 +1850,66 @@ local function install()
         end)
         panel:label(24, 60, PW - 48, 30, "Lowest order is chosen first. Tap a target to add it.", 20, COL.dim,
           TextAnchor.MiddleLeft, true)
-        local colL, colR, colW = 24, 344, 292
         local headY = 102
         panel:label(colL, headY, colW, 30, "Priority names (" .. tostring(#state.names) .. ")", 23, COL.white,
           TextAnchor.MiddleLeft)
         panel:label(colR, headY, colW, 30, "Current targets (tap to add)", 23, COL.white, TextAnchor.MiddleLeft)
-        local y = headY + 34
-        local rowH, pitch = 32, 36
-        local maxRows = math.max(0, math.floor((PH - y - 12) / pitch))
+        panel:finish()
+
+        local left = ui.leftList
+        left:begin()
         for orderIndex = 1, #state.names do
-          if orderIndex > maxRows then
-            break
-          end
           local name = state.names[orderIndex]
-          local ry = y + (orderIndex - 1) * pitch
-          panel:label(colL, ry, 160, rowH, "#" .. tostring(orderIndex) .. " " .. name, 21, COL.white,
+          local ry = (orderIndex - 1) * pitch
+          left:label(0, ry, 160, rowH, "#" .. tostring(orderIndex) .. " " .. name, 21, COL.white,
             TextAnchor.MiddleLeft, true)
-          local bx = colL + 164
-          panel:label(bx, ry, 36, rowH, "UP", 18, COL.white, TextAnchor.MiddleCenter)
-          panel:label(bx + 38, ry, 36, rowH, "DN", 18, COL.white, TextAnchor.MiddleCenter)
-          panel:label(bx + 76, ry, 28, rowH, "X", 20, COL.white, TextAnchor.MiddleCenter)
+          local bx = 164
+          left:label(bx, ry, 36, rowH, "UP", 18, COL.white, TextAnchor.MiddleCenter)
+          left:label(bx + 38, ry, 36, rowH, "DN", 18, COL.white, TextAnchor.MiddleCenter)
+          left:label(bx + 76, ry, 28, rowH, "X", 20, COL.white, TextAnchor.MiddleCenter)
           local captured = orderIndex
-          panel:box(bx, ry, 36, rowH, COL.hit, function()
+          left:box(bx, ry, 36, rowH, COL.hit, function()
             movePreferred(captured, -1)
           end)
-          panel:box(bx + 38, ry, 36, rowH, COL.hit, function()
+          left:box(bx + 38, ry, 36, rowH, COL.hit, function()
             movePreferred(captured, 1)
           end)
-          panel:box(bx + 76, ry, 28, rowH, COL.hit, function()
+          left:box(bx + 76, ry, 28, rowH, COL.hit, function()
             removePreferred(captured)
           end)
         end
         if #state.names == 0 then
-          panel:label(colL, y, colW, rowH, "No priority names yet.", 21, COL.dim, TextAnchor.MiddleLeft)
-        elseif #state.names > maxRows then
-          panel:label(colL, y + maxRows * pitch, colW, rowH,
-            "+" .. tostring(#state.names - maxRows) .. " more", 19, COL.dim, TextAnchor.MiddleLeft)
+          left:label(0, 0, colW, rowH, "No priority names yet.", 21, COL.dim, TextAnchor.MiddleLeft)
         end
+        left:finish()
+        local leftHeight = #state.names > 0 and #state.names * pitch or rowH
+        clampList(ui.leftContent, leftHeight, layout.listHeight)
+
         local targets = listTargets()
-        for targetIndex = 1, #targets do
-          if targetIndex > maxRows then
-            break
-          end
-          local target = targets[targetIndex]
-          local ry = y + (targetIndex - 1) * pitch
-          local added = nil ~= nameIndex(target.name)
-          local text = tostring(target.index) .. ". " .. target.name .. (added and "  [added]" or "  +")
-          panel:label(colR, ry, colW, rowH, text, 21, added and COL.dim or COL.white,
-            TextAnchor.MiddleLeft, true)
-          if not added then
-            local addName = target.name
-            panel:box(colR, ry, colW, rowH, COL.hit, function()
-              addPreferred(addName)
-            end)
-          end
-        end
+        local right = ui.rightList
+        right:begin()
         if #targets == 0 then
-          panel:label(colR, y, colW, rowH, "No targets in the list right now.", 21, COL.dim,
+          right:label(0, 0, colW, rowH, "No targets in the list right now.", 21, COL.dim,
             TextAnchor.MiddleLeft, true)
-        elseif #targets > maxRows then
-          panel:label(colR, y + maxRows * pitch, colW, rowH,
-            "+" .. tostring(#targets - maxRows) .. " more", 19, COL.dim, TextAnchor.MiddleLeft)
+        else
+          for targetIndex = 1, #targets do
+            local target = targets[targetIndex]
+            local ry = (targetIndex - 1) * pitch
+            local added = nil ~= nameIndex(target.name)
+            local text = tostring(target.index) .. ". " .. target.name .. (added and "  [added]" or "  +")
+            right:label(0, ry, colW, rowH, text, 21, added and COL.dim or COL.white,
+              TextAnchor.MiddleLeft, true)
+            if not added then
+              local addName = target.name
+              right:box(0, ry, colW, rowH, COL.hit, function()
+                addPreferred(addName)
+              end)
+            end
+          end
         end
-        panel:finish()
+        right:finish()
+        local rightHeight = #targets > 0 and #targets * pitch or rowH
+        clampList(ui.rightContent, rightHeight, layout.listHeight)
       end
 
       updateUiFromView = function()
@@ -1878,6 +1955,7 @@ local function install()
             targetLog("panel error: " .. tostring(err))
           end
           updateUiFromView()
+          resetPanelScroll(ui)
         end
       end
 
