@@ -99,7 +99,7 @@ def main() -> int:
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--install")
         assert rc == 0 and sha256_file(target6) == patched_hash
-        assert "v0.8.1" in out
+        assert "v0.8.2" in out
         print("PASS install idempotent")
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--verify")
@@ -158,7 +158,7 @@ def main() -> int:
 
         # 6. Version and online update check against a local mock GitHub release API.
         rc, out, err = run(exe, env, "--version")
-        assert rc == 0 and "0.8.1" in out, (rc, out, err)
+        assert rc == 0 and "0.8.2" in out, (rc, out, err)
 
         fake_exe = b"MZ" + b"fake-exe-payload" * 20
         fake_sha = hashlib.sha256(fake_exe).hexdigest().upper()

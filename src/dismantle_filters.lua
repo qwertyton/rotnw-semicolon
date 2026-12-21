@@ -34,7 +34,7 @@ BRTNW.Define("dismantle_filters", function(F)
     minQuality = "Minimum quality",
     top = "Top 2",
     topTitle = "Keep Top 2",
-    topHelp = "Keep the 2 highest Starcore for each chosen trait and gear slot.\n% traits rank by their %, flat traits by their number, skill traits by quality.",
+    topHelp = "Keep the 2 highest-scoring Starcore for each gear slot.\nScore sums every trait part (% by its %, flat stats by their number, skill traits by quality).\nWithout All traits, only Starcore with a chosen trait qualify.",
     allTraits = "All traits",
     allShort = "All",
     quality = {[0] = "Any", [2] = "Green", [3] = "Blue", [4] = "Purple", [5] = "Orange", [6] = "Gold"}
@@ -384,8 +384,8 @@ BRTNW.Define("dismantle_filters", function(F)
   end
 
   local function betterTop(a, b)
-    if a.value ~= b.value then
-      return a.value > b.value
+    if a.score ~= b.score then
+      return a.score > b.score
     end
     if a.quality ~= b.quality then
       return a.quality > b.quality
@@ -415,33 +415,30 @@ BRTNW.Define("dismantle_filters", function(F)
     for _, itemData in ipairs(BagMainModel:GetBagItems() or {}) do
       local itemCfg = ItemConfig[itemData.item_id]
       if nil ~= itemCfg and k_StarCoreItemType == itemCfg.ItemType and nil ~= itemData.uuid then
-        local uuid = tostring(itemData.uuid)
-        local groupKey = gearKey(itemData)
-        local seen = {}
+        local eligible = topAll
+        local score, quality = 0, 0
         for _, trait in ipairs(M.Traits(itemData)) do
-          if (topAll or selected[trait.key]) and not seen[trait.key] then
-            seen[trait.key] = true
-            local byTrait = groups[groupKey]
-            if nil == byTrait then
-              byTrait = {}
-              groups[groupKey] = byTrait
-            end
-            local list = byTrait[trait.key]
-            if nil == list then
-              list = {}
-              byTrait[trait.key] = list
-            end
-            list[#list + 1] = {uuid = uuid, value = tonumber(trait.value) or 0, quality = tonumber(trait.quality) or 0}
+          if selected[trait.key] then
+            eligible = true
           end
+          score = score + (tonumber(trait.value) or 0)
+          quality = quality + (tonumber(trait.quality) or 0)
+        end
+        if eligible then
+          local groupKey = gearKey(itemData)
+          local list = groups[groupKey]
+          if nil == list then
+            list = {}
+            groups[groupKey] = list
+          end
+          list[#list + 1] = {uuid = tostring(itemData.uuid), score = score, quality = quality}
         end
       end
     end
-    for _, byTrait in pairs(groups) do
-      for _, list in pairs(byTrait) do
-        table.sort(list, betterTop)
-        for i = 1, math.min(k_TopKeep, #list) do
-          kept[list[i].uuid] = true
-        end
+    for _, list in pairs(groups) do
+      table.sort(list, betterTop)
+      for i = 1, math.min(k_TopKeep, #list) do
+        kept[list[i].uuid] = true
       end
     end
     topKeepers = kept
@@ -1024,8 +1021,8 @@ BRTNW.Define("dismantle_filters", function(F)
       L:finish()
       R:begin()
       local y = 0
-      R:label(0, y, width, 84, TEXT.topHelp, 26, C.soft)
-      y = y + 100
+      R:label(0, y, width, 120, TEXT.topHelp, 24, C.soft)
+      y = y + 136
       local catalog = M.TraitCatalog()
       y = chips(R, y, width, 1, {{text = TEXT.allTraits, on = data.topAll, align = TA.MiddleCenter, click = function()
         if data.topAll then

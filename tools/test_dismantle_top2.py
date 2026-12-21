@@ -198,7 +198,8 @@ local flat1 = M.Traits(BAG[9])[1]
 assert_equal(flat1.key, "a202", "flat key")
 assert_equal(flat1.value, 50, "flat trait number")
 
--- Multi-select: top 2 per selected trait AND per gear slot (accessories share one group).
+-- Multi-select: top 2 highest-scoring Starcore per gear slot among eligible pieces
+-- (accessories share one group; selected traits qualify a piece).
 M.Store().top = {a201 = "ATK%", a301 = "Max HP%"}
 M.NewPass()
 local kept = M.TopKeepSet()
@@ -214,7 +215,22 @@ assert_equal(M.TopKept(BAG[8]), true, "TopKept c2")
 assert_equal(M.TopKept(BAG[9]), false, "TopKept unmatched flat1")
 assert_equal(M.ActiveCount("top"), 2, "top count selected traits")
 
--- All traits mode applies Top 2 to every trait × gear slot without picking traits.
+-- Every trait part on a Starcore counts toward its score, even an unselected trait.
+BAG = {
+  star("x1", 1301, {attr(201, 100, 1), attr(202, 100, 1)}),
+  star("x2", 1301, {attr(201, 150, 1)}),
+  star("x3", 1301, {attr(201, 130, 1)}),
+  star("x4", 1301, {attr(202, 999, 1)}),
+}
+M.Store().top = {a201 = "ATK%"}
+M.NewPass()
+kept = M.TopKeepSet()
+assert_equal(kept.x1, true, "all parts counted: x1 score 200")
+assert_equal(kept.x2, true, "x2 score 150")
+assert_equal(kept.x3, nil, "x3 score 130 dropped")
+assert_equal(kept.x4, nil, "piece without chosen trait is not eligible")
+
+-- All traits mode applies Top 2 per gear slot across every Starcore automatically.
 BAG = {
   star("w1", 1301, {attr(201, 300, 1)}),
   star("w2", 1301, {attr(201, 360, 1)}),
@@ -228,15 +244,15 @@ M.Store().top = {}
 M.Store().topAll = true
 M.NewPass()
 kept = M.TopKeepSet()
-for _, uuid in ipairs({"w2", "w3", "w5", "w6", "a1"}) do
+for _, uuid in ipairs({"w2", "w3", "a1"}) do
   assert_equal(kept[uuid], true, "all traits kept " .. uuid)
 end
-for _, uuid in ipairs({"w1", "w4"}) do
+for _, uuid in ipairs({"w1", "w4", "w5", "w6"}) do
   assert_equal(kept[uuid], nil, "all traits dropped " .. uuid)
 end
 assert_equal(M.TopKept(BAG[3]), true, "all traits TopKept w3")
 assert_equal(M.TopKept(BAG[1]), false, "all traits TopKept w1")
-assert_equal(M.TopKept(BAG[7]), true, "all traits keeps single unique armor trait")
+assert_equal(M.TopKept(BAG[7]), true, "all traits keeps armor top")
 M.Store().topAll = false
 M.NewPass()
 
@@ -285,10 +301,10 @@ BAG = {
   star("b5", 1301, {buff(9001, 10)}),
   star("b6", 1301, {buff(9001, 11)}),
   star("b4", 1301, {buff(9001, 12)}),
-  star("f1", 1301, {attr(202, 50, 1)}),
-  star("f2", 1301, {attr(202, 50, 2)}),
-  star("f3", 1301, {attr(202, 50, 1)}),
-  star("f4", 1301, {attr(202, 50, 1)}),
+  star("f1", 1302, {attr(202, 50, 1)}),
+  star("f2", 1302, {attr(202, 50, 2)}),
+  star("f3", 1302, {attr(202, 50, 1)}),
+  star("f4", 1302, {attr(202, 50, 1)}),
 }
 local b5 = M.Traits(BAG[1])[1]
 assert_equal(b5.key, "b9001", "buff key")
