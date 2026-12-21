@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.7.2)
+# rotnw-semicolon (v0.8.0)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -14,6 +14,25 @@
 > scheme ปัจจุบันเหมือนเดิม
 
 ใช้รายการ trait ที่บันทึกไว้ในแผนของ Apocalypse Auto / Absorb Plan ตามปกติ
+
+## Dismantle Filters: Keep Top 2 (v0.8.0)
+
+เพิ่มปุ่ม **Top 2** ข้างปุ่ม **Filters** ในหน้าแยก Starcore (Apocalypse/apo):
+
+- ปุ่ม Top 2 แสดงเฉพาะแท็บแยก Starcore (ไม่แสดงในหน้าแยก gear หรือขาย gear)
+- กดแล้วเปิด panel **Keep Top 2** คล้าย Filters เลือก trait ได้หลายตัวพร้อมกัน
+- ระบบเก็บ Starcore ไว้เฉพาะ **Top 2** ของแต่ละ **trait ที่เลือก × ชนิดช่อง gear**
+  เช่น เลือก `ATK%` → เก็บ `ATK%` สูงสุด 2 อันของอาวุธ, 2 อันของโล่, 2 อันของเกราะ ฯลฯ
+  (Starcore เครื่องประดับที่ใช้ได้ทั้งช่อง 9/10 ถือเป็นชนิดเดียวกัน)
+- ค่าที่ใช้จัดอันดับ:
+  - trait ที่เป็น `%` ใช้ค่า % ปัจจุบัน (effective value = `attr_value × ตัวคูณฤดูกาล` เหมือน Apocalypse Auto)
+  - trait แบบตัวเลขที่ไม่มี `%` ใช้ค่าตัวเลขนั้น
+  - trait ประเภท skill/buff ที่ไม่มีตัวเลข ใช้ quality ในการจัดอันดับ
+- เก็บเพียง 2 อันแบบเคร่งครัด; ถ้าค่าเท่ากันเรียงตาม quality สูงก่อน แล้วตาม uuid
+- ทำงานร่วมกับ Filters เดิมได้: Starcore ที่ Filters เดิมเก็บไว้หรือ Top 2 เก็บไว้จะถูกเก็บ (union)
+- บันทึกแยกตามผู้เล่นใน `PlayerPrefs` key `BRTNW_DismantleFilters_<playerId>` ฟิลด์ `top`
+- เปลี่ยนตัวเลือกแล้วระบบคำนวณรายการแยกใหม่ทันทีผ่าน `ClickFilter()` เหมือน Filters เดิม
+- ดู log ได้ที่ `BRTNW_loader.log` คำว่า `DISMANTLE_FILTERS`
 
 ## Auto Target Select + Priority Target List (v0.5.0+, UI v0.6.0)
 
@@ -210,6 +229,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.0 เพิ่มปุ่ม **Top 2** ข้างปุ่ม Filters ในหน้าแยก Starcore:
+  เปิด panel Keep Top 2 เลือก trait ได้หลายตัว เก็บ Starcore ไว้ 2 อันที่มีค่าสูงสุดต่อ trait × ชนิดช่อง gear
+  (% ใช้ค่า %, flat ใช้ตัวเลข, skill/buff ใช้ quality), ใช้ effective value ตามฤดูกาล, tie-break ด้วย quality/uuid
+  ทำงานร่วมกับ Filters เดิมแบบ union และบันทึกใน `top`; เพิ่ม `src\dismantle_filters.lua`,
+  `tools\test_dismantle_top2.py` และรองรับอัปเกรดจาก loader v0.7.2 (`D6453B00...`)
 - 2026-12-20: build v0.7.2 แก้ Auto Target List เลื่อนรายการไม่ได้:
   แยก Priority names และ Current targets เป็น ScrollRect อิสระต่อกัน รองรับล้อเมาส์และลากเลื่อน,
   แสดงครบทุกแถว (ไม่มี `+N more`), คงตำแหน่ง scroll ตอน refresh และรีเซ็ตเมื่อเปิดแผง
@@ -262,6 +286,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `src\boss_presets.lua` - แหล่งที่มาของฟีเจอร์ Boss Presets ที่มี Absorb Plan
   (planner UI, storage field `a` เป็นตาราง plan, API `M.Absorb` / `M.AbsorbDraft` /
   `M.SetAbsorb`, `M.Plan` ส่ง `key`)
+- `src\dismantle_filters.lua` - แหล่งที่มาของฟีเจอร์ Recycle & Dismantle Filters
+  (มีปุ่ม **Top 2** / panel **Keep Top 2**, API `M.TopKeepSet()` / `M.TopKept(itemData)`)
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
@@ -270,8 +296,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `OnClose` / `RefreshTargetList`)
 - `dist\BRTNW_Main.bundle` - loader bundle ที่แพตช์แล้ว
 - `dist\patch.json` - hash และ metadata ของ patch
-- `tools\build_patch.py` - compile `src\boss_presets.lua` เป็น Lua 5.4.4 bytecode
-  แทน proto 40 ของ outer loader แล้วห่อ embedded Main ด้วย `src\bridge.lua`
+- `tools\build_patch.py` - compile `src\boss_presets.lua` และ `src\dismantle_filters.lua`
+  เป็น Lua 5.4.4 bytecode แทน proto 40 และ proto 42 ของ outer loader
+  แล้วห่อ embedded Main ด้วย `src\bridge.lua`
+- `tools\test_dismantle_top2.py` - ทดสอบ logic Keep Top 2, การจัดกลุ่มตาม trait/gear slot,
+  ค่า effective %, tie-break, hook `IsMeetFilter`, ปุ่ม และ UI panel
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
@@ -286,21 +315,27 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.7.2)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.0)
 
 - Standalone EXE SHA-256:
-  `40E0BE96D0EB9170D120872448CFEB7C06D73DFEA3773E85192BBCDCC81F75A6`
+  `3C9D1AC620DC4460B726714BDA68F2BB90EB7D61BF6B0E2EBF9C368A7D19EE68`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `D6453B00556E6094305AFEDED8691C7FC41D8BDCF86500568933DEF4A34A4BC3`
+  `7FB412E97B1DA41FD33D72F338E2DB6F1885B0D6846B0DBFEAE7DC83423B35E5`
 - Boss Presets source SHA-256:
   `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
   `A39FD95E2289592F74F9F7E6DF090640074B5E9CC5CC7B3D72E021A4F7C2778F`
+- Dismantle Filters source SHA-256:
+  `DBCD24CDDD3050A9934B2C2236DFE9A5CC389F4FF8CD23EC0020178F00BCBCFB`
+- Dismantle Filters proto 42 SHA-256:
+  `4770F31312C8071DF46FA8848FA89D10D7DEBBCE23900E0A852DCF697B01B69F`
+  (size 45515)
 - Bridge wrapper SHA-256:
   `5CB57E4EE15A50236F21B62153B32C4C590C2B5EEAD05B6519CEF3CC9A20ADD6`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `D6453B00556E6094305AFEDED8691C7FC41D8BDCF86500568933DEF4A34A4BC3` (v0.7.2)
   - `5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034` (v0.7.1)
   - `5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE` (v0.7.0)
   - `254718942528803B50FDEC416C513A0F6542AFFA8F0CE46C0C83DC1DC4EF3183` (v1)
@@ -334,6 +369,7 @@ $env:RTNW_LUA544_PYTHON = "D:\BetterRTNW-win-x64\tools\py310\python\python.exe"
 python tools\test_bridge.py
 python tools\test_target_auto.py
 python tools\test_boss_presets.py
+python tools\test_dismantle_top2.py
 python tools\build_patch.py
 python tools\verify_bundle.py
 python tools\test_runtime_wrapper.py

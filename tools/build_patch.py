@@ -44,10 +44,13 @@ TARGET_IN_GAME = Path(
     r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
 )
 TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
-FEATURE_VERSION = "0.7.2"
+FEATURE_VERSION = "0.8.0"
 BOSS_PRESETS_PROTO_INDEX = 40
 BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
 BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"
+DISMANTLE_FILTERS_PROTO_INDEX = 42
+DISMANTLE_FILTERS_SOURCE = ROOT / "src" / "dismantle_filters.lua"
+DISMANTLE_FILTERS_MARKER = b"BRTNW_DismantleFilters_"
 
 # BetterRTNW v0.1.37 SEA loader that this patch is built against.
 KNOWN_BASE_BUNDLE_SHA256 = "BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F"
@@ -76,6 +79,9 @@ LEGACY_PATCHED_BUNDLE_SHA256 = [
     "99293BD94CD6E06F611CED3826C28E21304FA973827BF4EBAFB4523B801A0B3F",
     "1F086BAC60EC4A4BBA2CB4EC367DFDA93EA2A388144D9E885AE917192DA18846",
     "83D63574090881945850E4EA33FAF4448D70F0BAB11DA48BCEF2BE4E9C25A07A",
+    "D6453B00556E6094305AFEDED8691C7FC41D8BDCF86500568933DEF4A34A4BC3",
+    "5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034",
+    "5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE",
 ]
 BASE_BACKUP_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
@@ -234,8 +240,51 @@ def compile_boss_presets_proto() -> bytes:
     return proto
 
 
+def compile_dismantle_filters_proto() -> bytes:
+    """Compile the Dismantle Filters feature (with Keep Top 2) as a game-VM proto."""
+    if not DISMANTLE_FILTERS_SOURCE.is_file():
+        raise RuntimeError(f"missing Dismantle Filters source: {DISMANTLE_FILTERS_SOURCE}")
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    stock_path = build / "dismantle_filters.stock.luac"
+    helper = Path(__file__).resolve().with_name("compile_lua544.py")
+    result = subprocess.run(
+        [str(lua544_python()), str(helper), str(DISMANTLE_FILTERS_SOURCE), str(stock_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Dismantle Filters compile failed:\n" + result.stdout + "\n" + result.stderr
+        )
+
+    stock = stock_path.read_bytes()
+    stock_chunk = luac54dump.parse(stock)
+    if len(stock_chunk.main.proto_ranges) != 1:
+        raise RuntimeError(
+            "Dismantle Filters source must compile to one top-level BRTNW.Define closure, "
+            f"found {len(stock_chunk.main.proto_ranges)}"
+        )
+    child_proto = stock_chunk.main.protos[0]
+    if not proto_has_string(child_proto, DISMANTLE_FILTERS_MARKER):
+        raise RuntimeError("compiled Dismantle Filters closure is missing its store marker")
+    if not proto_has_string(child_proto, b"Keep Top 2"):
+        raise RuntimeError("compiled Dismantle Filters closure is missing its Keep Top 2 UI")
+
+    start, end = stock_chunk.main.proto_ranges[0]
+    game_chunk = luac54dump.stock_to_game_bytecode(stock)
+    proto = game_chunk[start:end]
+    (build / "dismantle_filters.luac").write_bytes(game_chunk)
+    (build / "dismantle_filters_proto.luac").write_bytes(proto)
+    return proto
+
+
 def replace_outer_proto(
-    outer: bytes, proto_index: int, new_proto: bytes, marker: bytes
+    outer: bytes,
+    proto_index: int,
+    new_proto: bytes,
+    marker: bytes,
+    required: tuple[bytes, ...] = (),
 ) -> bytes:
     """Replace one top-level child proto of the outer loader chunk."""
     chunk = luac54dump.parse(outer)
@@ -247,8 +296,8 @@ def replace_outer_proto(
     original_proto = chunk.main.protos[proto_index]
     if not proto_has_string(original_proto, marker):
         raise RuntimeError(
-            f"outer loader proto {proto_index} does not look like Boss Presets "
-            f"(missing {marker!r})"
+            f"outer loader proto {proto_index} does not match marker "
+            f"{marker!r}"
         )
     start, end = chunk.main.proto_ranges[proto_index]
     patched = outer[:start] + new_proto + outer[end:]
@@ -256,9 +305,12 @@ def replace_outer_proto(
     if len(check.main.protos) != len(chunk.main.protos):
         raise RuntimeError("patched outer loader changed its prototype count")
     if not proto_has_string(check.main.protos[proto_index], marker):
-        raise RuntimeError("patched Boss Presets proto lost its store marker")
-    if not proto_has_string(check.main.protos[proto_index], b"Absorb Plan"):
-        raise RuntimeError("patched Boss Presets proto lost its Absorb planner UI")
+        raise RuntimeError(f"patched outer proto {proto_index} lost its marker")
+    for term in required:
+        if not proto_has_string(check.main.protos[proto_index], term):
+            raise RuntimeError(
+                f"patched outer proto {proto_index} lost required text {term!r}"
+            )
     return patched
 
 
@@ -375,11 +427,28 @@ def main() -> int:
 
     boss_proto = compile_boss_presets_proto()
     feature_outer = replace_outer_proto(
-        outer, BOSS_PRESETS_PROTO_INDEX, boss_proto, BOSS_PRESETS_MARKER
+        outer,
+        BOSS_PRESETS_PROTO_INDEX,
+        boss_proto,
+        BOSS_PRESETS_MARKER,
+        (b"Absorb Plan",),
     )
     print(
         f"patched Boss Presets proto {BOSS_PRESETS_PROTO_INDEX}: "
         f"{len(boss_proto)} bytes, outer now {len(feature_outer)} bytes"
+    )
+
+    dismantle_proto = compile_dismantle_filters_proto()
+    feature_outer = replace_outer_proto(
+        feature_outer,
+        DISMANTLE_FILTERS_PROTO_INDEX,
+        dismantle_proto,
+        DISMANTLE_FILTERS_MARKER,
+        (b"Keep Top 2", b"TopKeepSet"),
+    )
+    print(
+        f"patched Dismantle Filters proto {DISMANTLE_FILTERS_PROTO_INDEX}: "
+        f"{len(dismantle_proto)} bytes, outer now {len(feature_outer)} bytes"
     )
 
     wrapper = compile_wrapper(original_main)
@@ -414,6 +483,10 @@ def main() -> int:
         "bossPresetsSourceSha256": sha256(BOSS_PRESETS_SOURCE.read_bytes()),
         "bossPresetsProtoSha256": sha256(boss_proto),
         "bossPresetsProtoSize": len(boss_proto),
+        "dismantleFiltersProtoIndex": DISMANTLE_FILTERS_PROTO_INDEX,
+        "dismantleFiltersSourceSha256": sha256(DISMANTLE_FILTERS_SOURCE.read_bytes()),
+        "dismantleFiltersProtoSha256": sha256(dismantle_proto),
+        "dismantleFiltersProtoSize": len(dismantle_proto),
         "wrapperSha256": sha256(wrapper),
         "patchedOuterSha256": sha256(patched_outer),
         "patchedBundleSha256": sha256(out_bundle.read_bytes()),

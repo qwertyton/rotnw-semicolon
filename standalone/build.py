@@ -88,10 +88,17 @@ def main() -> int:
     output = Path("D:/") / "rotnw-semicolon"
     if output.exists():
         if output.name == "rotnw-semicolon" and output.parent == Path("D:/"):
-            shutil.rmtree(output)
+            # The folder may be the caller's working directory on Windows, so
+            # empty it instead of removing the directory itself.
+            for child in output.iterdir():
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
         else:
             raise RuntimeError(f"refusing to remove unexpected output path: {output}")
-    output.mkdir(parents=True, exist_ok=True)
+    else:
+        output.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(exe_path, output / exe_path.name)
 

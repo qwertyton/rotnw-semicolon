@@ -58,11 +58,13 @@ for label, blob in [("base outer", s0["Main.lua"]), ("patched outer", s1["Main.l
 patched = s1["Main.lua"]
 wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
-assert META["featureVersion"] == "0.7.2"
+dismantle_path = ROOT / "src" / "dismantle_filters.lua"
+assert META["featureVersion"] == "0.8.0"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]
 assert sha(source_path.read_bytes()) == META["bossPresetsSourceSha256"]
+assert sha(dismantle_path.read_bytes()) == META["dismantleFiltersSourceSha256"]
 print("wrapper present in outer", wrapper in patched, "wrapper is valid")
 setter(wrapper)
 print("wrapper load", L.execute("local f,e=load(_c,'@w','b'); if not f then error(e) end; return debug.getinfo(f,'S').what"))
@@ -76,17 +78,27 @@ before_chunk = luac54dump.parse(before_outer)
 after_chunk = luac54dump.parse(patched)
 assert len(before_chunk.main.protos) == len(after_chunk.main.protos)
 replaced = int(META["bossPresetsProtoIndex"])
+replaced_dismantle = int(META["dismantleFiltersProtoIndex"])
 for index in range(len(before_chunk.main.protos)):
-    if index == replaced:
+    if index in (replaced, replaced_dismantle):
         continue
     bs, be = before_chunk.main.proto_ranges[index]
     as_, ae = after_chunk.main.proto_ranges[index]
     assert before_outer[bs:be] == patched[as_:ae], f"top-level proto {index} unexpectedly changed"
+
 as_, ae = after_chunk.main.proto_ranges[replaced]
 assert ae - as_ == int(META["bossPresetsProtoSize"])
 assert sha(patched[as_:ae]) == META["bossPresetsProtoSha256"]
 replacement_strings = [value for value in after_chunk.main.protos[replaced].strings() if value]
 for required in (b"Absorb Plan", b"Configure", b"AbsorbDraft", b"BRTNW_BossPresets_", b"SetAbsorb", b"Absorb"):
     assert any(required in value for value in replacement_strings), required
-print("Boss Presets proto", replaced, "validated; other top-level protos unchanged")
+print("Boss Presets proto", replaced, "validated")
+
+as_, ae = after_chunk.main.proto_ranges[replaced_dismantle]
+assert ae - as_ == int(META["dismantleFiltersProtoSize"])
+assert sha(patched[as_:ae]) == META["dismantleFiltersProtoSha256"]
+dismantle_strings = [value for value in after_chunk.main.protos[replaced_dismantle].strings() if value]
+for required in (b"BRTNW_DismantleFilters_", b"Keep Top 2", b"TopKeepSet", b"StarcoreKept"):
+    assert any(required in value for value in dismantle_strings), required
+print("Dismantle Filters proto", replaced_dismantle, "validated; other top-level protos unchanged")
 print("VERIFY BUNDLE PASSED")
