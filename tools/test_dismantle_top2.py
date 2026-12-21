@@ -173,6 +173,7 @@ end
 
 -- Fresh store defaults: Top 2 is empty and keeps nothing.
 assert_equal(type(M.Store().top), "table", "top store table")
+assert_equal(M.Store().topAll, false, "topAll default false")
 assert_equal(M.ActiveCount("top"), 0, "top count empty")
 assert_equal(next(M.Store().top), nil, "top store empty")
 assert_equal(M.TopKept(star("x", 1301, {})), false, "nothing kept by default")
@@ -213,7 +214,44 @@ assert_equal(M.TopKept(BAG[8]), true, "TopKept c2")
 assert_equal(M.TopKept(BAG[9]), false, "TopKept unmatched flat1")
 assert_equal(M.ActiveCount("top"), 2, "top count selected traits")
 
+-- All traits mode applies Top 2 to every trait × gear slot without picking traits.
+BAG = {
+  star("w1", 1301, {attr(201, 300, 1)}),
+  star("w2", 1301, {attr(201, 360, 1)}),
+  star("w3", 1301, {attr(201, 400, 1)}),
+  star("w4", 1301, {attr(202, 50, 1)}),
+  star("w5", 1301, {attr(202, 70, 1)}),
+  star("w6", 1301, {attr(202, 60, 1)}),
+  star("a1", 1302, {attr(301, 100, 1)}),
+}
+M.Store().top = {}
+M.Store().topAll = true
+M.NewPass()
+kept = M.TopKeepSet()
+for _, uuid in ipairs({"w2", "w3", "w5", "w6", "a1"}) do
+  assert_equal(kept[uuid], true, "all traits kept " .. uuid)
+end
+for _, uuid in ipairs({"w1", "w4"}) do
+  assert_equal(kept[uuid], nil, "all traits dropped " .. uuid)
+end
+assert_equal(M.TopKept(BAG[3]), true, "all traits TopKept w3")
+assert_equal(M.TopKept(BAG[1]), false, "all traits TopKept w1")
+assert_equal(M.TopKept(BAG[7]), true, "all traits keeps single unique armor trait")
+M.Store().topAll = false
+M.NewPass()
+
 -- Percent traits and flat traits are independent groups; selecting flat uses its number.
+BAG = {
+  star("w1", 1301, {attr(201, 300, 1)}),
+  star("w2", 1301, {attr(201, 360, 1)}),
+  star("w3", 1301, {attr(201, 400, 1)}),
+  star("a1", 1302, {attr(201, 100, 1)}),
+  star("a2", 1302, {attr(201, 200, 1)}),
+  star("a3", 1302, {attr(201, 300, 1)}),
+  star("c1", 1303, {attr(301, 500, 1)}),
+  star("c2", 1303, {attr(301, 600, 1)}),
+  star("flat1", 1301, {attr(202, 50, 1)}),
+}
 M.Store().top = {a202 = "ATK"}
 M.NewPass()
 assert_equal(M.TopKept(BAG[9]), true, "flat selected kept")
@@ -295,6 +333,7 @@ M.Store().top.a999 = nil
 M.Save()
 local saved = JsonDecode(PREFS["BRTNW_DismantleFilters_12345"])
 assert_equal(saved.top.a201, "ATK%", "saved top selection")
+assert_equal(saved.topAll, false, "saved topAll default")
 assert_equal(saved.apoQ, 0, "existing defaults preserved")
 
 -- IsMeetFilter hook: kept Top 2 items return false; others keep the native result.
@@ -324,6 +363,11 @@ M.RefreshButton(host)
 assert_equal(host.button.active, true, "filters visible on star tab")
 assert_equal(host.topButton.active, true, "top 2 visible on star tab")
 assert_equal(host.topButtonText.text, "Top 2 (1)", "top 2 active count")
+M.Store().topAll = true
+M.RefreshButton(host)
+assert_equal(host.topButtonText.text, "Top 2 (All)", "top 2 all traits label")
+M.Store().topAll = false
+M.NewPass()
 BagMainModel.MainCurrentTableId = 2
 M.RefreshButton(host)
 assert_equal(host.button.active, true, "filters visible on gear tab")
@@ -411,12 +455,27 @@ local panel = uiHost.topPanel
 assert(panel ~= nil, "top panel built")
 assert_equal(panel.root.active, true, "top panel active")
 local clicks = panel.list.clicks
-assert(#clicks >= 1, "top panel has trait chips")
+assert(#clicks >= 2, "top panel has All and trait chips")
 clicks[1]()
-assert(M.Store().top.a201 == "ATK%", "first chip selects trait")
-assert_equal(panel.list.clicks[1] ~= clicks[1], true, "panel redraws after click")
+assert_equal(M.Store().topAll, true, "All chip enables all traits")
+assert_equal(next(M.Store().top), nil, "All mode clears explicit trait map")
+local allClicks = panel.list.clicks
+assert_equal(allClicks[2] ~= clicks[1], true, "panel redraws after All click")
+allClicks[2]()
+assert_equal(M.Store().topAll, false, "trait click leaves All mode")
+assert_equal(M.Store().top.a201, nil, "clicked trait is excluded from all selection")
+assert_equal(panel.list.clicks[1] ~= clicks[1], true, "trait click redraws panel")
 panel.list.clicks[1]()
-assert_equal(M.Store().top.a201, nil, "second click deselects trait")
+assert_equal(M.Store().topAll, true, "All chip re-enables all traits")
+local allClicks2 = panel.list.clicks
+allClicks2[1]()
+assert_equal(M.Store().topAll, false, "All chip toggles off")
+assert_equal(M.Store().top.a201, nil, "All off leaves empty selection")
+local lastClicks = panel.list.clicks
+lastClicks[2]()
+assert_equal(M.Store().top.a201, "ATK%", "trait chip selects trait after All off")
+panel.list.clicks[2]()
+assert_equal(M.Store().top.a201, nil, "trait chip deselects trait")
 panel.close()
 assert_equal(panel.root.active, false, "panel closes")
 

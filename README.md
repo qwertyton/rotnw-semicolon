@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.0)
+# rotnw-semicolon (v0.8.1)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -21,6 +21,9 @@
 
 - ปุ่ม Top 2 แสดงเฉพาะแท็บแยก Starcore (ไม่แสดงในหน้าแยก gear หรือขาย gear)
 - กดแล้วเปิด panel **Keep Top 2** คล้าย Filters เลือก trait ได้หลายตัวพร้อมกัน
+- ปุ่ม **All traits** ใน panel เปิดโหมดเก็บ Top 2 ของ **ทุก trait อัตโนมัติ** (ไม่ต้องเลือกทีละตัว;
+  ปุ่มบนหน้าแยกจะแสดง `Top 2 (All)`); ถ้าอยู่ในโหมดนี้แล้วกด trait ตัวใดตัวหนึ่ง ระบบจะออกจากโหมด All
+  และเลือกทุก trait ยกเว้นตัวที่กด
 - ระบบเก็บ Starcore ไว้เฉพาะ **Top 2** ของแต่ละ **trait ที่เลือก × ชนิดช่อง gear**
   เช่น เลือก `ATK%` → เก็บ `ATK%` สูงสุด 2 อันของอาวุธ, 2 อันของโล่, 2 อันของเกราะ ฯลฯ
   (Starcore เครื่องประดับที่ใช้ได้ทั้งช่อง 9/10 ถือเป็นชนิดเดียวกัน)
@@ -30,7 +33,7 @@
   - trait ประเภท skill/buff ที่ไม่มีตัวเลข ใช้ quality ในการจัดอันดับ
 - เก็บเพียง 2 อันแบบเคร่งครัด; ถ้าค่าเท่ากันเรียงตาม quality สูงก่อน แล้วตาม uuid
 - ทำงานร่วมกับ Filters เดิมได้: Starcore ที่ Filters เดิมเก็บไว้หรือ Top 2 เก็บไว้จะถูกเก็บ (union)
-- บันทึกแยกตามผู้เล่นใน `PlayerPrefs` key `BRTNW_DismantleFilters_<playerId>` ฟิลด์ `top`
+- บันทึกแยกตามผู้เล่นใน `PlayerPrefs` key `BRTNW_DismantleFilters_<playerId>` ฟิลด์ `top` และ `topAll`
 - เปลี่ยนตัวเลือกแล้วระบบคำนวณรายการแยกใหม่ทันทีผ่าน `ClickFilter()` เหมือน Filters เดิม
 - ดู log ได้ที่ `BRTNW_loader.log` คำว่า `DISMANTLE_FILTERS`
 
@@ -229,6 +232,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.1 เพิ่มปุ่ม **All traits** ใน panel Keep Top 2:
+  เปิดโหมดเก็บ Top 2 ของทุก trait × ทุกชนิดช่อง gear อัตโนมัติ (ปุ่มบนหน้าแยกแสดง `Top 2 (All)`)
+  บันทึกเป็น `topAll`; กด trait ตัวใดตัวหนึ่งขณะอยู่ในโหมด All จะออกจากโหมด All และเลือกทุก trait ยกเว้นตัวที่กด
+  พร้อมรองรับอัปเกรดจาก loader v0.8.0 (`7FB412E9...`)
 - 2026-12-22: build v0.8.0 เพิ่มปุ่ม **Top 2** ข้างปุ่ม Filters ในหน้าแยก Starcore:
   เปิด panel Keep Top 2 เลือก trait ได้หลายตัว เก็บ Starcore ไว้ 2 อันที่มีค่าสูงสุดต่อ trait × ชนิดช่อง gear
   (% ใช้ค่า %, flat ใช้ตัวเลข, skill/buff ใช้ quality), ใช้ effective value ตามฤดูกาล, tie-break ด้วย quality/uuid
@@ -315,26 +322,27 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.0)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.1)
 
 - Standalone EXE SHA-256:
-  `3C9D1AC620DC4460B726714BDA68F2BB90EB7D61BF6B0E2EBF9C368A7D19EE68`
+  `26FD7C42BF7F7B5757BE3E2F52644AECA6E47E72BD600885805701088FD6CA8A`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `7FB412E97B1DA41FD33D72F338E2DB6F1885B0D6846B0DBFEAE7DC83423B35E5`
+  `D08F0F812F30D2DDA83F9A17983E4801FA8C985E1E83CED786D2C61762C04B26`
 - Boss Presets source SHA-256:
   `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
   `A39FD95E2289592F74F9F7E6DF090640074B5E9CC5CC7B3D72E021A4F7C2778F`
 - Dismantle Filters source SHA-256:
-  `DBCD24CDDD3050A9934B2C2236DFE9A5CC389F4FF8CD23EC0020178F00BCBCFB`
+  `99C78A30A94C4AB24A18D8402FC8DD3AE78AAB23912E6DC44FCA71764CAA168B`
 - Dismantle Filters proto 42 SHA-256:
-  `4770F31312C8071DF46FA8848FA89D10D7DEBBCE23900E0A852DCF697B01B69F`
-  (size 45515)
+  `16B33BED3A94BECCE9C6A5E206EBBB308611B5C489BF7D3C9454DDDEB3CA5F9B`
+  (size 46456)
 - Bridge wrapper SHA-256:
   `5CB57E4EE15A50236F21B62153B32C4C590C2B5EEAD05B6519CEF3CC9A20ADD6`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `7FB412E97B1DA41FD33D72F338E2DB6F1885B0D6846B0DBFEAE7DC83423B35E5` (v0.8.0)
   - `D6453B00556E6094305AFEDED8691C7FC41D8BDCF86500568933DEF4A34A4BC3` (v0.7.2)
   - `5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034` (v0.7.1)
   - `5B579D287AC7E62D5565A1532C16D8BFA63237611D877DE6C6E07E7909651EFE` (v0.7.0)

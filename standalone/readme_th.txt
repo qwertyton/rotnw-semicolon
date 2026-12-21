@@ -44,6 +44,7 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - ฟีเจอร์ Dismantle Filters (v0.8.0): ในหน้าแยก Starcore จะมีปุ่ม Filters และปุ่ม Top 2 ข้างกัน
   * ปุ่ม Top 2 เปิด panel Keep Top 2 คล้าย Filters เลือก trait ได้หลายตัว
     แล้วเก็บ Starcore ไว้เฉพาะ 2 อันที่มีค่าสูงสุดของแต่ละ trait ที่เลือกและแต่ละชนิดช่อง gear
+  * ปุ่ม All traits ใน panel เดียวกัน เปิดโหมดเก็บ Top 2 ของทุก trait อัตโนมัติ (ไม่ต้องเลือกทีละตัว)
   * trait แบบ % ใช้ค่า % จริง, trait แบบตัวเลขใช้ตัวเลขนั้น, trait สกิล/buff ใช้ quality
   * ถ้าค่าเท่ากันให้ quality สูงก่อน แล้วตาม uuid; ทำงานร่วมกับ Filters เดิมได้
 

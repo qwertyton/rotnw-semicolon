@@ -35,6 +35,8 @@ BRTNW.Define("dismantle_filters", function(F)
     top = "Top 2",
     topTitle = "Keep Top 2",
     topHelp = "Keep the 2 highest Starcore for each chosen trait and gear slot.\n% traits rank by their %, flat traits by their number, skill traits by quality.",
+    allTraits = "All traits",
+    allShort = "All",
     quality = {[0] = "Any", [2] = "Green", [3] = "Blue", [4] = "Purple", [5] = "Orange", [6] = "Gold"}
   }
 
@@ -91,6 +93,9 @@ BRTNW.Define("dismantle_filters", function(F)
     end
     if "table" ~= type(data.top) then
       data.top = {}
+    end
+    if "boolean" ~= type(data.topAll) then
+      data.topAll = false
     end
     store = {key = key, data = data}
     return data
@@ -393,14 +398,16 @@ BRTNW.Define("dismantle_filters", function(F)
       return topKeepers
     end
     local kept = {}
+    local data = M.Store()
+    local topAll = data.topAll == true
     local selected, count = {}, 0
-    for key in pairs(M.Store().top) do
+    for key in pairs(data.top) do
       if nil ~= key then
         selected[key] = true
         count = count + 1
       end
     end
-    if 0 == count then
+    if 0 == count and not topAll then
       topKeepers = kept
       return kept
     end
@@ -412,7 +419,7 @@ BRTNW.Define("dismantle_filters", function(F)
         local groupKey = gearKey(itemData)
         local seen = {}
         for _, trait in ipairs(M.Traits(itemData)) do
-          if selected[trait.key] and not seen[trait.key] then
+          if (topAll or selected[trait.key]) and not seen[trait.key] then
             seen[trait.key] = true
             local byTrait = groups[groupKey]
             if nil == byTrait then
@@ -532,6 +539,12 @@ BRTNW.Define("dismantle_filters", function(F)
       return n
     end
     if "top" == context then
+      if data.topAll then
+        for _ in ipairs(M.TraitCatalog()) do
+          n = n + 1
+        end
+        return n
+      end
       for _ in pairs(data.top) do
         n = n + 1
       end
@@ -779,8 +792,12 @@ BRTNW.Define("dismantle_filters", function(F)
       local showTop = topButtonVisible(host)
       host.topButton:SetActive(showTop)
       if showTop then
-        local n = M.ActiveCount("top")
-        host.topButtonText.text = n > 0 and (TEXT.top .. " (" .. n .. ")") or TEXT.top
+        if M.Store().topAll then
+          host.topButtonText.text = TEXT.top .. " (" .. TEXT.allShort .. ")"
+        else
+          local n = M.ActiveCount("top")
+          host.topButtonText.text = n > 0 and (TEXT.top .. " (" .. n .. ")") or TEXT.top
+        end
       end
     end
   end
@@ -1009,13 +1026,32 @@ BRTNW.Define("dismantle_filters", function(F)
       local y = 0
       R:label(0, y, width, 84, TEXT.topHelp, 26, C.soft)
       y = y + 100
+      local catalog = M.TraitCatalog()
+      y = chips(R, y, width, 1, {{text = TEXT.allTraits, on = data.topAll, align = TA.MiddleCenter, click = function()
+        if data.topAll then
+          data.topAll = false
+        else
+          data.topAll = true
+          data.top = {}
+        end
+        changed()
+      end}})
+      y = y + 20
       R:label(0, y, width, 50, TEXT.traits, 32, C.white)
       y = y + 60
       local entries = {}
-      for _, trait in ipairs(M.TraitCatalog()) do
+      for _, trait in ipairs(catalog) do
         local key, label = trait.key, trait.label
-        entries[#entries + 1] = {text = label, on = nil ~= data.top[key], click = function()
-          if nil ~= data.top[key] then
+        entries[#entries + 1] = {text = label, on = data.topAll or nil ~= data.top[key], click = function()
+          if data.topAll then
+            data.topAll = false
+            data.top = {}
+            for _, other in ipairs(catalog) do
+              if other.key ~= key then
+                data.top[other.key] = other.label
+              end
+            end
+          elseif nil ~= data.top[key] then
             data.top[key] = nil
           else
             data.top[key] = label
