@@ -709,6 +709,47 @@ do
   assert_equal(rightScroll.content.anchoredPosition.y, 0, "scroll clamped when targets shrink")
 end
 
+-- Own guild watcher logs the live guild name from RoleInfoModel.
+do
+  local env = makeEnv()
+  assert_true(env.defines.own_guild_watch ~= nil, "own_guild_watch must be defined")
+  local callback = env.modules["MainGame/UI/Module/RoleInfo/Model/RoleInfoModel"]
+  assert_true(callback ~= nil, "RoleInfoModel module must be hooked")
+  env.RoleInfoModel = {
+    playerData = {
+      playerId = 60951053,
+      name = "HZヽsemicolon",
+      guildData = {guildName = "HorizOn", guildUUId = 777},
+    },
+  }
+  callback({})
+  local logs = table.concat(env.logs, "\n")
+  assert_true(string.find(logs, "OWN_GUILD name=HorizOn", 1, true) ~= nil, "guild name logged")
+  assert_true(string.find(logs, "role=HZヽsemicolon", 1, true) ~= nil, "role name logged")
+  assert_equal(env.BRTNW.OwnGuildName(), "HorizOn", "OwnGuildName API")
+  assert_true(#env.timers >= 1, "guild poll timer scheduled")
+
+  env.RoleInfoModel.playerData.guildData.guildName = "NewGuild"
+  local guard = 0
+  while #env.timers > 0 and guard < 3 do
+    local timer = table.remove(env.timers, 1)
+    timer.fn()
+    guard = guard + 1
+  end
+  logs = table.concat(env.logs, "\n")
+  assert_true(string.find(logs, "OWN_GUILD name=NewGuild", 1, true) ~= nil, "guild change logged")
+  assert_equal(env.BRTNW.OwnGuildName(), "NewGuild", "OwnGuildName follows change")
+
+  env.RoleInfoModel.playerData.guildData.guildName = ""
+  local last = env.timers[#env.timers]
+  if last ~= nil then
+    last.fn()
+  end
+  logs = table.concat(env.logs, "\n")
+  assert_true(string.find(logs, "OWN_GUILD name=<none>", 1, true) ~= nil, "no-guild state logged")
+  assert_equal(env.BRTNW.OwnGuildName(), nil, "OwnGuildName nil without guild")
+end
+
 return "ALL TARGET AUTO TESTS PASSED"
 '''
 

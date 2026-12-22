@@ -2055,6 +2055,128 @@ local function install()
 
   installTargetAuto()
 
+  -- Own guild check: log the active character's guild name from the live
+  -- RoleInfoModel so any user can verify it from BRTNW_loader.log. The name is
+  -- logged once when first available and again whenever it changes.
+  local function installOwnGuildWatch()
+    if type(root.Define) ~= "function" then
+      return false
+    end
+    if root.__BRTNW_OWN_GUILD_WATCH_INSTALLED then
+      return true
+    end
+    root.__BRTNW_OWN_GUILD_WATCH_INSTALLED = true
+
+    local ok, err = pcall(root.Define, "own_guild_watch", function(F)
+      local k_PollMs = 2000
+      local started = false
+      local lastKey
+      local lastError
+
+      local function trim(value)
+        if type(value) ~= "string" then
+          return nil
+        end
+        return string.match(value, "^%s*(.-)%s*$")
+      end
+
+      local function readOwn()
+        local model = rawget(_G, "RoleInfoModel")
+        if nil == model then
+          return nil
+        end
+        local player = model.playerData
+        if nil == player then
+          return nil
+        end
+        local guild = player.guildData
+        if nil == guild then
+          return nil
+        end
+        return trim(guild.guildName) or "", guild.guildUUId, trim(player.name) or "", player.playerId
+      end
+
+      local function poll()
+        local okRead, name, guildId, roleName, playerId = pcall(readOwn)
+        if not okRead then
+          local text = tostring(name)
+          if text ~= lastError then
+            lastError = text
+            log("OWN_GUILD read error: " .. text)
+          end
+          return
+        end
+        lastError = nil
+        if nil == name then
+          lastKey = nil
+          return
+        end
+        local key = tostring(name) .. "|" .. tostring(guildId or "") .. "|" .. tostring(roleName) .. "|" .. tostring(playerId or "")
+        if key == lastKey then
+          return
+        end
+        lastKey = key
+        local shown = "" ~= name and name or "<none>"
+        log("OWN_GUILD name=" .. shown .. " role=" .. tostring(roleName)
+          .. " playerId=" .. tostring(playerId or "") .. " guildId=" .. tostring(guildId or ""))
+      end
+
+      local function addTimer(ms, fn)
+        local battle = rawget(_G, "XHBattleMain")
+        if nil == battle then
+          return false
+        end
+        local okAdd, add = pcall(function()
+          return battle.AddTimer
+        end)
+        if not okAdd or type(add) ~= "function" then
+          return false
+        end
+        local okTimer = pcall(add, battle, ms, function()
+          local okCall, callErr = xpcall(fn, debug.traceback)
+          if not okCall then
+            log("OWN_GUILD timer error: " .. tostring(callErr))
+          end
+        end)
+        return okTimer
+      end
+
+      local function tick()
+        poll()
+        addTimer(k_PollMs, tick)
+      end
+
+      local function ensureTimer()
+        if started then
+          return
+        end
+        if addTimer(k_PollMs, tick) then
+          started = true
+        end
+      end
+
+      F:OnModule("MainGame/UI/Module/RoleInfo/Model/RoleInfoModel", function()
+        poll()
+        ensureTimer()
+      end)
+
+      root.OwnGuildName = function()
+        local okRead, name = pcall(readOwn)
+        if okRead and type(name) == "string" and "" ~= name then
+          return name
+        end
+        return nil
+      end
+    end, {fixed = true})
+
+    if not ok then
+      log("OWN_GUILD define error: " .. tostring(err))
+    end
+    return ok
+  end
+
+  installOwnGuildWatch()
+
   local originalRun = boss.Run
   function boss.Run(plan, options)
     local appliedKey = type(plan) == "table" and plan.key or nil

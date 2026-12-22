@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.2)
+# rotnw-semicolon (v0.8.3)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -38,6 +38,18 @@
 - บันทึกแยกตามผู้เล่นใน `PlayerPrefs` key `BRTNW_DismantleFilters_<playerId>` ฟิลด์ `top` และ `topAll`
 - เปลี่ยนตัวเลือกแล้วระบบคำนวณรายการแยกใหม่ทันทีผ่าน `ClickFilter()` เหมือน Filters เดิม
 - ดู log ได้ที่ `BRTNW_loader.log` คำว่า `DISMANTLE_FILTERS`
+
+## Own Guild Check (v0.8.3+)
+
+ทุกคนที่ใช้โปรแกรมนี้ตรวจ**ชื่อกิลของตัวละครตัวเองจากข้อมูลในเกมจริง**ได้ผ่าน log:
+
+- ระหว่างเกมรัน bridge จะอ่าน `RoleInfoModel.playerData.guildData.guildName`
+  (พร้อมชื่อตัวละคร `playerData.name`, `playerId`, `guildUUId`) ทุก 2 วินาที
+- จะเขียนบรรทัดนี้ลง `BRTNW_loader.log` เมื่อโหลดครั้งแรกและเมื่อค่าเปลี่ยน:
+  `OWN_GUILD name=<ชื่อกิล> role=<ชื่อตัวละคร> playerId=<id> guildId=<guildUUId>`
+- ถ้าไม่มีกิลจะแสดง `name=<none>`; ถ้าออก/สลับตัวละครจะ log ค่าใหม่เมื่อพร้อม
+- ดูได้ด้วยการค้นหา `OWN_GUILD` ใน `BRTNW_loader.log`
+- มี API ให้ฟีเจอร์อื่นเรียกใช้: `BRTNW.OwnGuildName()` (คืนชื่อกิล หรือ `nil` ถ้าไม่มีกิล)
 
 ## Auto Target Select + Priority Target List (v0.5.0+, UI v0.6.0)
 
@@ -234,6 +246,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.3 เพิ่ม Own Guild Check: อ่านชื่อกิลของตัวละครตัวเองจาก `RoleInfoModel.playerData.guildData.guildName`
+  ในเกมจริงแล้วเขียน log `OWN_GUILD name=... role=... playerId=... guildId=...` เมื่อโหลดและเมื่อเปลี่ยน
+  พร้อม API `BRTNW.OwnGuildName()` และรองรับอัปเกรดจาก loader v0.8.2 (`9C658D9C...`)
 - 2026-12-22: build v0.8.2 แก้ Top 2 ให้เก็บ 2 ชิ้นต่อชนิดช่อง gear โดยคิด **คะแนนรวมจากทุก trait
   ที่อยู่ใน Starcore ชิ้นนั้น** (รวม trait ที่ไม่ได้เลือกด้วย); เฉพาะชิ้นที่มี trait ที่เลือกจะเข้าจัดอันดับ
   (All traits = ทุกชิ้นเข้าจัดอันดับ), ชิ้นที่เหลือมีคะแนนต่ำกว่าจึงอยู่ในรายการแยก
@@ -328,14 +343,14 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.2)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.3)
 
 - Standalone EXE SHA-256:
-  `6C2A93F300EF8807A3C8B382CA633006FA3578230D6322B3DBA88F742D491EA3`
+  `C2B41314CFEBDF3FE576BFB08F26BED9E2C54C0688F3084F438CFB39ED58C987`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `9C658D9CC0F3AA0E5834D2FE62496087E6B5994F4AA409B77F753DFEABCCA700`
+  `F7C8DC16D23363B54698D81D608716C9E971F2BA8DC7A9AFC5006D9E3EC31823`
 - Boss Presets source SHA-256:
   `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
@@ -346,8 +361,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `262C72D0AD8545A61B6BA7BA8A46CF2456C8677BCDAFBCB64EAA0A7E8F77DE49`
   (size 46374)
 - Bridge wrapper SHA-256:
-  `5CB57E4EE15A50236F21B62153B32C4C590C2B5EEAD05B6519CEF3CC9A20ADD6`
+  `27579B69BD762BF0F80511410C04CD7E0C7F169F6ED05250F8BE734B0EB94D79`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `9C658D9CC0F3AA0E5834D2FE62496087E6B5994F4AA409B77F753DFEABCCA700` (v0.8.2)
   - `D08F0F812F30D2DDA83F9A17983E4801FA8C985E1E83CED786D2C61762C04B26` (v0.8.1)
   - `7FB412E97B1DA41FD33D72F338E2DB6F1885B0D6846B0DBFEAE7DC83423B35E5` (v0.8.0)
   - `D6453B00556E6094305AFEDED8691C7FC41D8BDCF86500568933DEF4A34A4BC3` (v0.7.2)
