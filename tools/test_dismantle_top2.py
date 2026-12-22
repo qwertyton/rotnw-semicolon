@@ -230,7 +230,8 @@ assert_equal(kept.x2, true, "x2 score 150")
 assert_equal(kept.x3, nil, "x3 score 130 dropped")
 assert_equal(kept.x4, nil, "piece without chosen trait is not eligible")
 
--- All traits mode applies Top 2 per gear slot across every Starcore automatically.
+-- All traits mode keeps top 2 per trait per gear type (a kept Starcore
+-- counts for every trait it has, and its other traits are not removed).
 BAG = {
   star("w1", 1301, {attr(201, 300, 1)}),
   star("w2", 1301, {attr(201, 360, 1)}),
@@ -244,16 +245,40 @@ M.Store().top = {}
 M.Store().topAll = true
 M.NewPass()
 kept = M.TopKeepSet()
-for _, uuid in ipairs({"w2", "w3", "a1"}) do
+-- a201 bucket: w3 (400), w2 (360); a202 bucket: w5 (70), w6 (60); a301 armor: a1.
+for _, uuid in ipairs({"w2", "w3", "w5", "w6", "a1"}) do
   assert_equal(kept[uuid], true, "all traits kept " .. uuid)
 end
-for _, uuid in ipairs({"w1", "w4", "w5", "w6"}) do
+for _, uuid in ipairs({"w1", "w4"}) do
   assert_equal(kept[uuid], nil, "all traits dropped " .. uuid)
 end
 assert_equal(M.TopKept(BAG[3]), true, "all traits TopKept w3")
 assert_equal(M.TopKept(BAG[1]), false, "all traits TopKept w1")
 assert_equal(M.TopKept(BAG[7]), true, "all traits keeps armor top")
 M.Store().topAll = false
+M.NewPass()
+
+-- Multiple chosen traits in one gear type each keep their own top 2; a shared
+-- Starcore is kept once and its other traits remain part of its score.
+BAG = {
+  star("w1", 1301, {attr(201, 100, 1)}),
+  star("w2", 1301, {attr(201, 90, 1)}),
+  star("w3", 1301, {attr(201, 80, 1)}),
+  star("w4", 1301, {attr(202, 50, 1)}),
+  star("w5", 1301, {attr(202, 40, 1)}),
+  star("w6", 1301, {attr(202, 30, 1)}),
+  star("wmix", 1301, {attr(201, 10, 1), attr(202, 999, 1)}),
+}
+M.Store().top = {a201 = "ATK%", a202 = "ATK"}
+M.NewPass()
+kept = M.TopKeepSet()
+assert_equal(kept.wmix, true, "mixed orb kept by both trait buckets")
+assert_equal(kept.w1, true, "a201 top kept w1")
+assert_equal(kept.w2, nil, "a201 third dropped w2")
+assert_equal(kept.w4, true, "a202 top kept w4")
+assert_equal(kept.w5, nil, "a202 third dropped w5")
+assert_equal(kept.w6, nil, "a202 fourth dropped w6")
+M.Store().top = {}
 M.NewPass()
 
 -- Percent traits and flat traits are independent groups; selecting flat uses its number.

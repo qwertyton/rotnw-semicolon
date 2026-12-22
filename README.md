@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.7)
+# rotnw-semicolon (v0.8.8)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -36,15 +36,17 @@
   ปุ่มบนหน้าแยกจะแสดง `Top 2 (All)`); ถ้าอยู่ในโหมดนี้แล้วกด trait ตัวใดตัวหนึ่ง ระบบจะออกจากโหมด All
   และเลือกทุก trait ยกเว้นตัวที่กด
 - การเปิด/ปิด **All traits** ไม่ลบ trait ที่ผู้ใช้เลือกไว้ก่อนหน้า: ปิด All แล้วรายการที่เลือกไว้จะกลับมาครบ (v0.8.7)
-- ระบบเก็บ Starcore ไว้เฉพาะ **Top 2 ของแต่ละชนิดช่อง gear** โดยเรียงจาก **คะแนนรวมของทั้งชิ้น**
-  (Starcore เครื่องประดับที่ใช้ได้ทั้งช่อง 9/10 ถือเป็นชนิดเดียวกัน)
-- **คะแนนรวมคิดจากทุก trait ที่อยู่ใน Starcore ชิ้นนั้น** ไม่ใช่แค่ trait ที่เลือก:
+- ระบบเก็บ Starcore ไว้ **Top 2 ต่อ trait ที่เลือก × ชนิด gear** (อาวุธ โล่ เสื้อ ผ้าคลุม เท้า ประดับ;
+  Starcore เครื่องประดับที่ใช้ได้ทั้งช่อง 9/10 ถือเป็นชนิดเดียวกัน) (v0.8.8)
+  - เลือก `ATK%` → เก็บ `ATK%` ของอาวุธ 2 ชิ้น, `ATK%` ของประดับ 2 ชิ้น, และ `ATK%` ของชนิดอื่นถ้ามี
+  - ถ้าเลือกหลาย trait จะเก็บ Top 2 ให้แยกกันทุก trait (Starcore ที่มีทั้งสอง trait ถูกเก็บครั้งเดียว)
+  - กด `All traits` → ทำแบบเดียวกันกับทุก trait อัตโนมัติ
+  - ลูกแก้วที่ถูกเก็บไว้จะถูกเก็บทั้งลูก ออฟอื่นที่ติดมาด้วยไม่ถูกลบ/ไม่ถูกตัดออก
+- **คะแนนที่ใช้จัดอันดับคือคะแนนรวมของทั้งชิ้น** (ทุก trait ในชิ้นนั้นนับรวมกัน ไม่ใช่แค่ trait ที่เลือก):
   - trait ที่เป็น `%` ใช้ค่า % ปัจจุบัน (effective value = `attr_value × ตัวคูณฤดูกาล` เหมือน Apocalypse Auto)
   - trait แบบตัวเลขที่ไม่มี `%` ใช้ค่าตัวเลขนั้น
   - trait ประเภท skill/buff ที่ไม่มีตัวเลข ใช้ quality ในการจัดอันดับ
-  - ถ้าไม่ได้เปิด All traits เฉพาะ Starcore ที่มี trait ที่เลือกอย่างน้อยหนึ่งตัวจะถูกนำมาจัดอันดับ
-    (แต่คะแนนยังรวมทุก trait ของชิ้นนั้น)
-- เก็บเพียง 2 ชิ้นแบบเคร่งครัดต่อช่อง gear; ชิ้นที่เหลือ (คะแนนต่ำกว่า) จะอยู่ในรายการแยก;
+- เก็บเพียง 2 ชิ้นแบบเคร่งครัดต่อ (trait × ชนิด gear); ชิ้นที่เหลือ (คะแนนต่ำกว่า) จะอยู่ในรายการแยก;
   ถ้าคะแนนเท่ากันเรียงตามผลรวม quality สูงก่อน แล้วตาม uuid
 - ทำงานร่วมกับ Filters เดิมได้: Starcore ที่ Filters เดิมเก็บไว้หรือ Top 2 เก็บไว้จะถูกเก็บ (union)
 - บันทึกแยกตามผู้เล่นใน `PlayerPrefs` key `BRTNW_DismantleFilters_<playerId>` ฟิลด์ `top` และ `topAll`
@@ -277,6 +279,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-23: build v0.8.8 แก้ Top 2 ให้เก็บ Top 2 ต่อ trait × ชนิด gear (อาวุธ/โล่/เสื้อ/ผ้าคลุม/เท้า/ประดับ),
+  All traits ทำทุก trait, ลูกแก้วที่เก็บไม่ลบออฟอื่นที่ติดมา และไม่ให้ trait อื่นในชิ้นเดียวกันถูกตัดทิ้ง
 - 2026-12-22: build v0.8.7 แก้ Top 2: กด All traits แล้วไม่ลบ trait ที่เลือกไว้เดิม (การเปิด/ปิด All ไม่ทำลาย selection เดิม)
 - 2026-12-22: build v0.8.6 ขยาย Special Skills ใน Boss Presets เป็น 5 ช่อง (Weapon, Armor, Garment, Accessory 1, Accessory 2),
   ปรับ Auto planner ให้เลือกพร้อมกันทุกช่องโดยไม่ให้ StuntGroup ชนกัน, แก้ตัวกรอง group ในหน้าต่างเลือก skill ให้ครบทุกช่องที่ fix ไว้
@@ -381,26 +385,27 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.7)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.8)
 
 - Standalone EXE SHA-256:
-  `F4F60FA59430BD06D85CD81321310F7743B6314FC9B33C2000E65AA27653660E`
+  `74853A1093765C90E97E66F1522839B9CDB45881EE2E7B6A4851D1B09D0B8157`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E`
+  `4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F`
 - Boss Presets source SHA-256:
   `5D7BF0275A12654FECB6B1ED896ED14F8663DB05F502E79B0582622F71A60296`
 - Boss Presets proto 40 SHA-256:
   `5D731111DD80C562DC2DC75C5D8FA5BAED1001F87AAC7261D2C957A8F7AC31DE`
 - Dismantle Filters source SHA-256:
-  `8EE3CEE4A5A667F893F40A7C4A611899AF9F8E327B0C2E9F6083EF6792A68AC4`
+  `5B9952C4D7D63264BC486913A0C95FCF98D37643E83004175EF3AA4E21CF6BA6`
 - Dismantle Filters proto 42 SHA-256:
-  `E2566CCE9851ED833EBD7FB7B2526CCC42D9A47CE4B3E8D258D16C0493BF7D7C`
-  (size 46354)
+  `46FD50CFF332022381B08006922C8978712BC1B7809EEC43CC59F7FBE4CD9069`
+  (size 46751)
 - Bridge wrapper SHA-256:
   `851F8DFB54C2AD5FE4BDF9BF8EB2EC2050793EF7A28165DD6C16759BE2379EEF`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E` (v0.8.7)
   - `ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58` (v0.8.6)
   - `6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56` (v0.8.5)
   - `C96D8B056749FBB54D7421AADB2CEBDDF661683A324C3468AA7871662BF1EE51` (v0.8.4)

@@ -34,7 +34,7 @@ BRTNW.Define("dismantle_filters", function(F)
     minQuality = "Minimum quality",
     top = "Top 2",
     topTitle = "Keep Top 2",
-    topHelp = "Keep the 2 highest-scoring Starcore for each gear slot.\nScore sums every trait part (% by its %, flat stats by their number, skill traits by quality).\nWithout All traits, only Starcore with a chosen trait qualify.",
+    topHelp = "Keep the 2 highest-scoring Starcore for each chosen trait and each gear slot.\nScore sums every trait part (% by its %, flat stats by their number, skill traits by quality).\nA kept Starcore keeps all of its traits.",
     allTraits = "All traits",
     allShort = "All",
     quality = {[0] = "Any", [2] = "Green", [3] = "Blue", [4] = "Purple", [5] = "Orange", [6] = "Gold"}
@@ -411,34 +411,48 @@ BRTNW.Define("dismantle_filters", function(F)
       topKeepers = kept
       return kept
     end
-    local groups = {}
+    -- Bucket per gear type and per trait: each chosen trait keeps its own
+    -- top 2 Starcore per gear type (All traits treats every trait as chosen).
+    local buckets = {}
     for _, itemData in ipairs(BagMainModel:GetBagItems() or {}) do
       local itemCfg = ItemConfig[itemData.item_id]
       if nil ~= itemCfg and k_StarCoreItemType == itemCfg.ItemType and nil ~= itemData.uuid then
-        local eligible = topAll
         local score, quality = 0, 0
+        local matched, seen = {}, {}
         for _, trait in ipairs(M.Traits(itemData)) do
-          if selected[trait.key] then
-            eligible = true
-          end
           score = score + (tonumber(trait.value) or 0)
           quality = quality + (tonumber(trait.quality) or 0)
-        end
-        if eligible then
-          local groupKey = gearKey(itemData)
-          local list = groups[groupKey]
-          if nil == list then
-            list = {}
-            groups[groupKey] = list
+          local key = trait.key
+          if nil ~= key and not seen[key] and (topAll or selected[key]) then
+            seen[key] = true
+            matched[#matched + 1] = key
           end
-          list[#list + 1] = {uuid = tostring(itemData.uuid), score = score, quality = quality}
+        end
+        if #matched > 0 then
+          local groupKey = gearKey(itemData)
+          local byTrait = buckets[groupKey]
+          if nil == byTrait then
+            byTrait = {}
+            buckets[groupKey] = byTrait
+          end
+          local candidate = {uuid = tostring(itemData.uuid), score = score, quality = quality}
+          for _, key in ipairs(matched) do
+            local list = byTrait[key]
+            if nil == list then
+              list = {}
+              byTrait[key] = list
+            end
+            list[#list + 1] = candidate
+          end
         end
       end
     end
-    for _, list in pairs(groups) do
-      table.sort(list, betterTop)
-      for i = 1, math.min(k_TopKeep, #list) do
-        kept[list[i].uuid] = true
+    for _, byTrait in pairs(buckets) do
+      for _, list in pairs(byTrait) do
+        table.sort(list, betterTop)
+        for i = 1, math.min(k_TopKeep, #list) do
+          kept[list[i].uuid] = true
+        end
       end
     end
     topKeepers = kept
