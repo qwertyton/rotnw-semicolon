@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.5)
+# rotnw-semicolon (v0.8.6)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -14,6 +14,17 @@
 > scheme ปัจจุบันเหมือนเดิม
 
 ใช้รายการ trait ที่บันทึกไว้ในแผนของ Apocalypse Auto / Absorb Plan ตามปกติ
+
+## Boss Presets Special Skills (v0.8.6+)
+
+หน้า Special Skills ใน Boss Presets รองรับ 5 ช่อง gear:
+
+- **Weapon (5), Armor (4), Garment (7), Accessory 1 (9), Accessory 2 (10)**
+- แสดงผลเป็นตาราง 2 คอลัมน์ (ไล่แถวอัตโนมัติ) ในป๊อปอัป Boss Preset
+- Auto เลือก/โอน Special Skill พร้อมกันทุกช่อง โดยไม่ให้ `StuntGroup` ชนกันข้ามช่อง
+  และจะสลับให้เฉพาะเมื่อค่าที่ได้ดีกว่าเดิม
+- เลือกเองรายช่องได้ (`{t = skillId}`) และหน้าต่างเลือก skill จะซ่อน group ที่ถูกใช้โดยช่องที่ fix ไว้แล้วทุกช่อง
+- ยังใช้เงื่อนไขเดิม: ไอเทมผูก账号, `IsStuntSlotOpen(slot)`, donor ที่โอนได้ฟรี และ `EquipSwapType_Stunt`
 
 ## Dismantle Filters: Keep Top 2 (v0.8.0+)
 
@@ -265,6 +276,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.6 ขยาย Special Skills ใน Boss Presets เป็น 5 ช่อง (Weapon, Armor, Garment, Accessory 1, Accessory 2),
+  ปรับ Auto planner ให้เลือกพร้อมกันทุกช่องโดยไม่ให้ StuntGroup ชนกัน, แก้ตัวกรอง group ในหน้าต่างเลือก skill ให้ครบทุกช่องที่ fix ไว้
 - 2026-12-22: build v0.8.5 แก้ Guild Gate ไม่ตามตัวละครใหม่หลัง logout/สลับตัวละคร: ผูก poll/restart timer กับ Main HUD `OnInit`
   ของแต่ละ scene, refresh gate ตอนเปิด/รีเฟรช Auto Target และเพิ่ม legacy hash v0.8.3 (`F7C8DC16...`) กับ v0.8.4 (`C96D8B05...`) ให้อัปเกรดได้
 - 2026-12-22: build v0.8.4 เพิ่ม Guild Gate (ใช้ได้เฉพาะตัวละครในกิล `HorizOn`, ซ่อน UI เงียบ ๆ ถ้าไม่ผ่าน)
@@ -366,18 +379,18 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.5)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.6)
 
 - Standalone EXE SHA-256:
-  `59AFA98D47AC9BC32762BAEC2E9F634D90007FA36E35BF30253904EFC1D98529`
+  `F3C7C1529597D7B66DE4A7D13885B2C4D56C361D6C81EC49F8FCF76818EF18A0`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56`
+  `ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58`
 - Boss Presets source SHA-256:
-  `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
+  `5D7BF0275A12654FECB6B1ED896ED14F8663DB05F502E79B0582622F71A60296`
 - Boss Presets proto 40 SHA-256:
-  `A39FD95E2289592F74F9F7E6DF090640074B5E9CC5CC7B3D72E021A4F7C2778F`
+  `5D731111DD80C562DC2DC75C5D8FA5BAED1001F87AAC7261D2C957A8F7AC31DE`
 - Dismantle Filters source SHA-256:
   `97AC3D80AF0208577B23AC3BD90F41410B37CCA54F3216498E00F1DFC1046704`
 - Dismantle Filters proto 42 SHA-256:
@@ -386,6 +399,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - Bridge wrapper SHA-256:
   `851F8DFB54C2AD5FE4BDF9BF8EB2EC2050793EF7A28165DD6C16759BE2379EEF`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56` (v0.8.5)
   - `C96D8B056749FBB54D7421AADB2CEBDDF661683A324C3468AA7871662BF1EE51` (v0.8.4)
   - `F7C8DC16D23363B54698D81D608716C9E971F2BA8DC7A9AFC5006D9E3EC31823` (v0.8.3)
   - `9C658D9CC0F3AA0E5834D2FE62496087E6B5994F4AA409B77F753DFEABCCA700` (v0.8.2)

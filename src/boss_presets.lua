@@ -56,7 +56,7 @@ BRTNW.Define("boss_presets", function(F)
     inBag = "In bag",
     selected = "Selected",
     noneDesc = "This gear has no transferable Special Skill.",
-    noStunts = "No armor or garment with an unlocked Special Skill slot",
+    noStunts = "No gear with an unlocked Special Skill slot",
     forestBoss = "{0} · Stage {1}",
     players = "Players",
     help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.",
@@ -64,7 +64,7 @@ BRTNW.Define("boss_presets", function(F)
   local CARD_SLOTS = {5, 6, 4, 7, 8, 9, 10, 1, 2, 3, 12}
   local SLOT_ITEM_TYPE = {[1] = 51, [2] = 52, [3] = 53, [4] = 54, [6] = 69, [7] = 55, [8] = 56, [9] = 60, [10] = 60, [12] = 58}
   local AUTO_DEFAULT = {[4] = true, [5] = true, [6] = true, [7] = true}
-  local STUNT_SLOTS = {4, 7}
+  local STUNT_SLOTS = {5, 4, 7, 9, 10}
   local ELITE_FAMILY = 3300091
   local PLAYER_FAMILY = 3300111
   local SIZE_FAMILY = {[1] = 3300131, [2] = 3300141, [3] = 3300121}
@@ -1071,16 +1071,6 @@ BRTNW.Define("boss_presets", function(F)
     return groups
   end
 
-  local function clash(a, b)
-    local groups = stuntGroups(a.ids)
-    for group in pairs(stuntGroups(b.ids)) do
-      if groups[group] then
-        return true
-      end
-    end
-    return false
-  end
-
   function M.Families(ctx)
     local families = {}
     if BOSS_TYPES[ctx.monsterType] then
@@ -1103,27 +1093,45 @@ BRTNW.Define("boss_presets", function(F)
     local slots = wornSlots()
     local rows = {}
     local bag = BagMainModel:GetBagItems() or {}
+    local function eliteOf(list)
+      return (families[ELITE_FAMILY] and stuntGroups(list)[ELITE_FAMILY]) and 1 or 0
+    end
+    local function sizeOf(list)
+      local family = SIZE_FAMILY[ctx.body]
+      return (nil ~= family and stuntGroups(list)[family]) and 1 or 0
+    end
     for _, slot in ipairs(STUNT_SLOTS) do
       local worn = slots[slot]
       if nil ~= worn and true == worn.itemBind and true == BagRefineModel:IsStuntSlotOpen(slot) then
         local wornConfig = ItemConfig[worn.item_id]
         local value, ids = itemStunts(worn, families)
-        local function elite(list)
-          return (families[ELITE_FAMILY] and stuntGroups(list)[ELITE_FAMILY]) and 1 or 0
+        local function makeOption(donor, v, list)
+          local opt = {
+            donor = donor,
+            value = v,
+            ids = list,
+            elite = eliteOf(list),
+            size = sizeOf(list),
+            groups = stuntGroups(list),
+          }
+          if nil == donor then
+            opt.current = true
+          end
+          return opt
         end
-        local function size(list)
-          local family = SIZE_FAMILY[ctx.body]
-          return (nil ~= family and stuntGroups(list)[family]) and 1 or 0
-        end
-        local row = {slot = slot, worn = worn, key = tostring(slot), options = {{current = true, value = value, ids = ids, elite = elite(ids), size = size(ids)}}}
-        for _, item in pairs(bag) do
-          local config = ItemConfig[item.item_id]
-          if nil ~= config and nil ~= wornConfig and config.ItemType == wornConfig.ItemType and true == item.itemBind
-            and item.uuid ~= worn.uuid and "" ~= BagRefineModel:BuildTransferStuntKey(item)
-            and true == BagRefineModel:HasTransferStuntDiff(worn, item) and true == BagRefineModel:CanStuntExchange(worn, item)
-            and nil == EquipSwitchModel:GetSwitchStuntCostBy2CommonItem({itemData = worn}, {itemData = item}) then
-            local v, list = itemStunts(item, families)
-            row.options[#row.options + 1] = {donor = item, value = v, ids = list, elite = elite(list), size = size(list)}
+        local row = {slot = slot, worn = worn, key = tostring(slot), options = {makeOption(nil, value, ids)}}
+        if nil ~= wornConfig then
+          for _, item in pairs(bag) do
+            local config = ItemConfig[item.item_id]
+            if nil ~= config and config.ItemType == wornConfig.ItemType and true == item.itemBind
+              and item.uuid ~= worn.uuid and "" ~= BagRefineModel:BuildTransferStuntKey(item)
+              and true == BagRefineModel:HasTransferStuntDiff(worn, item)
+              and true == BagRefineModel:CanStuntExchange(worn, item)
+              and nil == EquipSwitchModel:GetSwitchStuntCostBy2CommonItem(
+                {itemData = worn}, {itemData = item}) then
+              local v, list = itemStunts(item, families)
+              row.options[#row.options + 1] = makeOption(item, v, list)
+            end
           end
         end
         table.sort(row.options, function(a, b)
@@ -1145,6 +1153,7 @@ BRTNW.Define("boss_presets", function(F)
         rows[#rows + 1] = row
       end
     end
+
     local function currentOf(row)
       for _, option in ipairs(row.options) do
         if option.current then
@@ -1152,74 +1161,214 @@ BRTNW.Define("boss_presets", function(F)
         end
       end
     end
-    local function pick(row)
-      if "table" == type(row.mode) then
-        for _, option in ipairs(row.options) do
-          for _, id in ipairs(option.ids) do
-            if id == row.mode.t then
-              return {option}, true
-            end
+
+    local function matching(row, id)
+      for _, option in ipairs(row.options) do
+        for _, optionId in ipairs(option.ids) do
+          if optionId == id then
+            return option
           end
         end
       end
-      if "auto" == row.mode then
-        return row.options, false
-      end
-      return {currentOf(row)}, true
+      return nil
     end
-    local listA, fixedA = {}, true
-    local listB, fixedB = {}, true
-    if rows[1] then
-      listA, fixedA = pick(rows[1])
-    end
-    if rows[2] then
-      listB, fixedB = pick(rows[2])
-    end
-    if rows[1] and rows[2] and not (fixedA and fixedB) then
-      local best, bestA, bestB
-      for _, a in ipairs(listA) do
-        for _, b in ipairs(listB) do
-          if not clash(a, b) then
-            local total = a.value + b.value
-            local elite = a.elite + b.elite
-            local size = a.size + b.size
-            local stay = (a.current and 1 or 0) + (b.current and 1 or 0)
-            local better = nil == best or total > best.total
-            if not better and total == best.total then
-              if elite ~= best.elite then
-                better = elite > best.elite
-              elseif size ~= best.size then
-                better = size > best.size
-              else
-                better = stay > best.stay
+
+    local autoRows = {}
+    for _, row in ipairs(rows) do
+      local mode = row.mode
+      local current = currentOf(row)
+      if "table" == type(mode) then
+        row.forced = true
+        row.choice = matching(row, mode.t) or current
+      elseif "auto" == mode then
+        row.forced = false
+        -- Options sharing the same StuntGroup signature have identical clashes;
+        -- keep only the best one for the Auto search.
+        local unique, list = {}, {}
+        for _, option in ipairs(row.options) do
+          local groups = {}
+          for group in pairs(option.groups) do
+            groups[#groups + 1] = tostring(group)
+          end
+          table.sort(groups)
+          local key = table.concat(groups, ",")
+          local existing = unique[key]
+          local replaces = nil == existing or option.value > existing.value
+          if not replaces and option.value == existing.value then
+            if option.elite ~= existing.elite then
+              replaces = option.elite > existing.elite
+            elseif option.size ~= existing.size then
+              replaces = option.size > existing.size
+            elseif option.current ~= existing.current then
+              replaces = option.current == true
+            end
+          end
+          if replaces then
+            if nil == existing then
+              list[#list + 1] = option
+            else
+              for index, value in ipairs(list) do
+                if value == existing then
+                  list[index] = option
+                  break
+                end
               end
             end
-            if better then
-              best = {total = total, elite = elite, size = size, stay = stay}
-              bestA, bestB = a, b
+            unique[key] = option
+          end
+        end
+        row.autoOptions = list
+        row.choice = current
+        autoRows[#autoRows + 1] = row
+      else
+        row.forced = true
+        row.choice = current
+      end
+    end
+
+    -- Reserve groups used by forced rows so Auto rows do not clash with them.
+    local usedGroups = {}
+    for _, row in ipairs(rows) do
+      if row.forced and nil ~= row.choice then
+        for group in pairs(row.choice.groups) do
+          usedGroups[group] = true
+        end
+      end
+    end
+
+    local currentAutoTotal = 0
+    for _, row in ipairs(autoRows) do
+      local current = currentOf(row)
+      currentAutoTotal = currentAutoTotal + (current and current.value or 0)
+    end
+
+    local function better(a, b)
+      if nil == b then
+        return true
+      end
+      if a.value ~= b.value then
+        return a.value > b.value
+      end
+      if a.elite ~= b.elite then
+        return a.elite > b.elite
+      end
+      if a.size ~= b.size then
+        return a.size > b.size
+      end
+      return a.stay > b.stay
+    end
+
+    if #autoRows > 0 then
+      local ordered = {}
+      for _, row in ipairs(autoRows) do
+        ordered[#ordered + 1] = row
+      end
+      table.sort(ordered, function(a, b)
+        local na, nb = #a.autoOptions, #b.autoOptions
+        if na ~= nb then
+          return na < nb
+        end
+        return tostring(a.slot) < tostring(b.slot)
+      end)
+      local count = #ordered
+      local suffixValue, suffixElite, suffixSize, suffixStay = {}, {}, {}, {}
+      for i = count, 1, -1 do
+        local bestValue, bestElite, bestSize, bestStay = 0, 0, 0, 0
+        for _, option in ipairs(ordered[i].autoOptions) do
+          if option.value > bestValue then bestValue = option.value end
+          if option.elite > bestElite then bestElite = option.elite end
+          if option.size > bestSize then bestSize = option.size end
+          local stay = option.current and 1 or 0
+          if stay > bestStay then bestStay = stay end
+        end
+        suffixValue[i] = (suffixValue[i + 1] or 0) + bestValue
+        suffixElite[i] = (suffixElite[i + 1] or 0) + bestElite
+        suffixSize[i] = (suffixSize[i + 1] or 0) + bestSize
+        suffixStay[i] = (suffixStay[i + 1] or 0) + bestStay
+      end
+      local best
+      local picked = {}
+      local function search(index, total, elite, size, stay)
+        if index > count then
+          local choices = {}
+          for i = 1, count do
+            choices[i] = picked[i]
+          end
+          local candidate = {value = total, elite = elite, size = size, stay = stay, choices = choices}
+          if better(candidate, best) then
+            best = candidate
+          end
+          return
+        end
+        if nil ~= best then
+          local maxValue = total + (suffixValue[index] or 0)
+          if maxValue < best.value then
+            return
+          end
+          if maxValue == best.value then
+            local maxElite = elite + (suffixElite[index] or 0)
+            if maxElite < best.elite then
+              return
+            end
+            if maxElite == best.elite then
+              local maxSize = size + (suffixSize[index] or 0)
+              if maxSize < best.size then
+                return
+              end
+              if maxSize == best.size then
+                local maxStay = stay + (suffixStay[index] or 0)
+                if maxStay < best.stay then
+                  return
+                end
+              end
+            end
+          end
+        end
+        local row = ordered[index]
+        for _, option in ipairs(row.autoOptions) do
+          local ok = true
+          for group in pairs(option.groups) do
+            if usedGroups[group] then
+              ok = false
+              break
+            end
+          end
+          if ok then
+            local added = {}
+            for group in pairs(option.groups) do
+              usedGroups[group] = true
+              added[#added + 1] = group
+            end
+            picked[index] = option
+            search(index + 1, total + option.value, elite + option.elite, size + option.size,
+              stay + (option.current and 1 or 0))
+            picked[index] = nil
+            for _, group in ipairs(added) do
+              usedGroups[group] = nil
             end
           end
         end
       end
-      rows[1].choice = bestA or currentOf(rows[1])
-      rows[2].choice = bestB or currentOf(rows[2])
-    else
-      for i, row in ipairs(rows) do
-        row.choice = (1 == i and listA or listB)[1]
+      search(1, 0, 0, 0, 0)
+      if nil ~= best and best.value > currentAutoTotal then
+        for index, row in ipairs(ordered) do
+          row.choice = best.choices[index]
+        end
+      else
+        for _, row in ipairs(autoRows) do
+          row.choice = currentOf(row)
+        end
       end
     end
-    local chosenTotal, currentTotal = 0, 0
-    for _, row in ipairs(rows) do
-      chosenTotal = chosenTotal + (row.choice and row.choice.value or 0)
-      local current = currentOf(row)
-      currentTotal = currentTotal + (current and current.value or 0)
-    end
-    local improves = chosenTotal > currentTotal
+
     local pairList = {}
     for _, row in ipairs(rows) do
       local current = currentOf(row)
-      if nil ~= row.choice and nil ~= row.choice.donor and ("table" == type(row.mode) or improves) then
-        pairList[#pairList + 1] = {leftItemData = row.worn, rightItemData = row.choice.donor, row = row}
+      local choice = row.choice
+      local apply = nil ~= choice and nil ~= choice.donor
+        and ("table" == type(row.mode) or "auto" == row.mode)
+      if apply then
+        pairList[#pairList + 1] = {leftItemData = row.worn, rightItemData = choice.donor, row = row}
       else
         row.choice = current
       end
@@ -1946,7 +2095,9 @@ BRTNW.Define("boss_presets", function(F)
     local blocked = {}
     for _, other in ipairs(rows or {}) do
       if other.key ~= row.key and "auto" ~= other.mode and nil ~= other.choice then
-        blocked = stuntGroups(other.choice.ids)
+        for group in pairs(stuntGroups(other.choice.ids)) do
+          blocked[group] = true
+        end
       end
     end
     local entries, seen = {}, {}
@@ -2692,7 +2843,8 @@ BRTNW.Define("boss_presets", function(F)
         return y + 70
       end
       for index, row in ipairs(rows) do
-        local x = COLUMN[index]
+        local x = COLUMN[(index - 1) % 2 + 1]
+        local top = y + math.floor((index - 1) / 2) * 230
         local current
         for _, option in ipairs(row.options) do
           if option.current then
@@ -2703,8 +2855,8 @@ BRTNW.Define("boss_presets", function(F)
         local chosenId = chosen and chosen.ids[1]
         local config = chosenId and StuntAttributeLibraryConfig[chosenId] or nil
         local title = StringUtil.Format(TEXT.stuntRow, M.SlotName(row.slot))
-        layer:label(x + 10, y, 400, 44, M.SlotName(row.slot), 32, C.white)
-        layer:box("stunt:" .. row.key, x + 10, y + 52, 120, 120, C.clear, function()
+        layer:label(x + 10, top, 400, 44, M.SlotName(row.slot), 32, C.white)
+        layer:box("stunt:" .. row.key, x + 10, top + 52, 120, 120, C.clear, function()
           xpcall(function()
             openSkillWindow(title, M.SkillEntries(row, chosenId, preset, safeRefresh, ctx, rows), TEXT.nothingSkill)
           end, function(err)
@@ -2712,14 +2864,14 @@ BRTNW.Define("boss_presets", function(F)
           end)
         end)
         if nil ~= config then
-          layer:picture(x + 15, y + 57, 110, config.StuntIcon)
-          badge(x + 10, y + 52, 120)
+          layer:picture(x + 15, top + 57, 110, config.StuntIcon)
+          badge(x + 10, top + 52, 120)
         else
-          layer:label(x + 10, y + 52, 120, 120, "+", 110, C.white, TextAnchor.MiddleCenter, false, true)
+          layer:label(x + 10, top + 52, 120, 120, "+", 110, C.white, TextAnchor.MiddleCenter, false, true)
         end
-        modeLabel(ctx, preset, "s", row.key, x + 10, y + 180, chosenId and {t = chosenId} or "keep")
+        modeLabel(ctx, preset, "s", row.key, x + 10, top + 180, chosenId and {t = chosenId} or "keep")
       end
-      return y + 230
+      return y + math.ceil(#rows / 2) * 230
     end
 
     local function cardSection(ctx, plan, preset, y)
