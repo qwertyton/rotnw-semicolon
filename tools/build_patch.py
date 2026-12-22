@@ -44,7 +44,7 @@ TARGET_IN_GAME = Path(
     r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
 )
 TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
-FEATURE_VERSION = "0.8.3"
+FEATURE_VERSION = "0.8.4"
 BOSS_PRESETS_PROTO_INDEX = 40
 BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
 BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"

@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.3)
+# rotnw-semicolon (v0.8.4)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -50,6 +50,25 @@
 - ถ้าไม่มีกิลจะแสดง `name=<none>`; ถ้าออก/สลับตัวละครจะ log ค่าใหม่เมื่อพร้อม
 - ดูได้ด้วยการค้นหา `OWN_GUILD` ใน `BRTNW_loader.log`
 - มี API ให้ฟีเจอร์อื่นเรียกใช้: `BRTNW.OwnGuildName()` (คืนชื่อกิล หรือ `nil` ถ้าไม่มีกิล)
+
+## Guild Gate (v0.8.4+)
+
+จำกัดการใช้งานฟีเจอร์ที่ rotnw-semicolon เพิ่ม/แก้ ให้เฉพาะตัวละครที่อยู่กิล `HorizOn`:
+
+- ตรวจจาก `RoleInfoModel.playerData.guildData.guildName` แบบตัดช่องว่างหัวท้ายและตรงตัวพิมพ์เล็ก/ใหญ่ (`HorizOn` เท่านั้น)
+- ค่าเริ่มต้นคือยังไม่ผ่าน (ซ่อนไว้ก่อน) จนกว่าจะยืนยันชื่อกิลได้; ไม่มีกิล/อ่านไม่ได้/ชื่ออื่น = ไม่ผ่าน
+- เมื่อไม่ผ่าน: ปิดฟีเจอร์ `boss_presets`, `dismantle_filters`, `auto_target_select` ชั่วคราว (ไม่เขียนทับค่าตั้งเดิมของผู้ใช้), ซ่อนปุ่ม/panel ทั้งหมด, ซ่อนรายการใน BetterRTNW Settings และกัน `BRTNW.SetEnabled` ไม่ให้เปิดกลับ
+- Absorb-after-Boss จะไม่เริ่มทำงานถ้าไม่ผ่าน และหยุดทันทีถ้ากิลเปลี่ยนระหว่างทำงาน
+- เช็กซ้ำทุก 2 วินาทีตาม Own Guild Check; เปลี่ยนตัวละคร/ออกหรือเข้ากิลแล้วอัปเดตอัตโนมัติ
+- ดูสถานะได้จาก log คำว่า `GUILD_GATE allowed=0|1 guild=<ชื่อกิล>` (ไม่มีข้อความแจ้งในเกม)
+
+## Unknown Loader Fallback (v0.8.4+, installer)
+
+ถ้า loader ที่ติดตั้งอยู่มี SHA-256 ไม่ตรงกับ base หรือรุ่นเก่าที่รู้จัก:
+
+- ในเมนูจะถามยืนยันก่อน; แบบ CLI ใช้ `--install --allow-unknown`
+- ระบบสำรองไฟล์เดิมไว้ที่ `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\foreign-BRTNW_Main-<SHA256>.bundle`
+- Uninstall จะคืน loader ตัวเดิมจาก backup นี้ (ตรวจ SHA-256 ก่อนเขียนทับ) แทนการคืน base เดิม
 
 ## Auto Target Select + Priority Target List (v0.5.0+, UI v0.6.0)
 
@@ -246,6 +265,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.4 เพิ่ม Guild Gate (ใช้ได้เฉพาะตัวละครในกิล `HorizOn`, ซ่อน UI เงียบ ๆ ถ้าไม่ผ่าน)
+  และ Unknown Loader Fallback (`--allow-unknown` + สำรอง/คืน loader ต่างถิ่น); อัปเดตจาก loader v0.8.3 (`F7C8DC16...`)
 - 2026-12-22: build v0.8.3 เพิ่ม Own Guild Check: อ่านชื่อกิลของตัวละครตัวเองจาก `RoleInfoModel.playerData.guildData.guildName`
   ในเกมจริงแล้วเขียน log `OWN_GUILD name=... role=... playerId=... guildId=...` เมื่อโหลดและเมื่อเปลี่ยน
   พร้อม API `BRTNW.OwnGuildName()` และรองรับอัปเกรดจาก loader v0.8.2 (`9C658D9C...`)
@@ -343,14 +364,14 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.3)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.4)
 
 - Standalone EXE SHA-256:
-  `C2B41314CFEBDF3FE576BFB08F26BED9E2C54C0688F3084F438CFB39ED58C987`
+  `E6D31EF67A577B7C2716B398002B93E48265F254BAD5FFB74ABFF1F654CCF41F`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `F7C8DC16D23363B54698D81D608716C9E971F2BA8DC7A9AFC5006D9E3EC31823`
+  `C96D8B056749FBB54D7421AADB2CEBDDF661683A324C3468AA7871662BF1EE51`
 - Boss Presets source SHA-256:
   `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
@@ -361,8 +382,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `262C72D0AD8545A61B6BA7BA8A46CF2456C8677BCDAFBCB64EAA0A7E8F77DE49`
   (size 46374)
 - Bridge wrapper SHA-256:
-  `27579B69BD762BF0F80511410C04CD7E0C7F169F6ED05250F8BE734B0EB94D79`
+  `B009AB29D641CF002145744C5687C61B0EBA41F781B85AE3F36AAED34C5720F1`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `F7C8DC16D23363B54698D81D608716C9E971F2BA8DC7A9AFC5006D9E3EC31823` (v0.8.3)
   - `9C658D9CC0F3AA0E5834D2FE62496087E6B5994F4AA409B77F753DFEABCCA700` (v0.8.2)
   - `D08F0F812F30D2DDA83F9A17983E4801FA8C985E1E83CED786D2C61762C04B26` (v0.8.1)
   - `7FB412E97B1DA41FD33D72F338E2DB6F1885B0D6846B0DBFEAE7DC83423B35E5` (v0.8.0)

@@ -53,6 +53,11 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
   ระบบจะเขียน `OWN_GUILD name=<ชื่อกิล> role=<ชื่อตัวละคร> playerId=<id> guildId=<guildUUId>`
   ลง `BRTNW_loader.log` เมื่อโหลดครั้งแรกและเมื่อเปลี่ยน (ไม่มีกิลแสดง `name=<none>`)
   ค้นหาคำว่า `OWN_GUILD` ใน log ได้เลย
+- ฟีเจอร์ Guild Gate (v0.8.4): ฟีเจอร์ที่ rotnw-semicolon เพิ่ม/แก้ทั้งหมด
+  (Boss Presets + Absorb Plan + โอน trait อัตโนมัติ, Dismantle Filters + Keep Top 2,
+  Auto Target Select) จะใช้งานได้เฉพาะตัวละครที่อยู่กิล `HorizOn` (ตรงตัวพิมพ์เล็ก/ใหญ่)
+  เท่านั้น ถ้าไม่อยู่กิลหรือยังอ่านชื่อกิลไม่ได้ ระบบจะซ่อน UI เงียบ ๆ โดยไม่แจ้งในเกม
+  และไม่เขียนทับค่าตั้งเปิด/ปิดเดิมของผู้ใช้ (ดูสถานะได้จาก log คำว่า `GUILD_GATE`)
 
 --------------------------------------------------------------------
 วิธีใช้
@@ -147,6 +152,12 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 ถ้าเกมแจ้งเตือนไฟล์ loader ไม่ถูกต้อง หรืออัปเดต BetterRTNW แล้วใช้ไม่ได้:
 - BetterRTNW รุ่นใหม่อาจเขียน loader ทับ ให้ติดตั้ง bridge รุ่นที่สร้างให้ตรงกับ loader นั้นอีกครั้ง
 - ระหว่างนี้เมนู 3 จะไม่ยอมเขียนทับ loader ที่ไม่รู้จัก เพื่อความปลอดภัย
+
+ถ้าโปรแกรมแจ้ง `Installed loader does not match any known version`:
+- แปลว่า loader ที่ติดตั้งอยู่ไม่ตรงกับ base เดิมหรือรุ่นเก่าที่รู้จัก (อาจมาจาก BetterRTNW รุ่นใหม่)
+- ในเมนูให้ตอบ `y` เพื่อสำรอง loader เดิมไว้แล้วติดตั้งทับ หรือใช้ CLI `--install --allow-unknown`
+- ไฟล์สำรองจะอยู่ที่ `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\foreign-BRTNW_Main-<SHA256>.bundle`
+  และเมนู 3 (Uninstall) จะคืน loader ตัวนี้ให้เหมือนเดิม
 
 ถ้า Windows SmartScreen เตือนเพราะไฟล์ .exe ไม่ได้ลงลายเซ็น:
 - ตรวจ SHA-256 กับ SHA256SUMS.txt ก่อน

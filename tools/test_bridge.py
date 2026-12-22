@@ -59,6 +59,19 @@ local function makeEnv(opts)
   env.timersAdded = 0
   env.manualSession = opts.manualSession == true
   env.featureEnabled = opts.featureEnabled ~= false
+  env.guildName = opts.guildName
+  if env.guildName == nil and not opts.noGuild then
+    env.guildName = "HorizOn"
+  end
+  if not opts.noRoleModel then
+    env.RoleInfoModel = {
+      playerData = {
+        playerId = 7001,
+        name = "Tester",
+        guildData = opts.noGuild and nil or {guildName = env.guildName, guildUUId = 42},
+      },
+    }
+  end
   env.serverApply = opts.serverApply ~= false
   env.rpcError = opts.rpcError == true
   env.applyOk = opts.applyOk ~= false
@@ -347,7 +360,7 @@ do
   assert_true(env.originalFinishCalled, "original onFinish must run on failure")
   assert_equal(session.ok, false)
   assert_equal(env.rpcCalls, 0, "no RPC after failed apply")
-  assert_equal(#env.logs, 0, "no absorb log after failed apply")
+  assert_true(not includes(env.logs, "BOSS_PRESETS_ABSORB"), "no absorb log after failed apply")
 end
 
 -- 4. Feature disabled: silently skipped.
@@ -662,6 +675,70 @@ do
     if call.slot == 4 and call.list[1] == "aB" then lastList = call.list end
   end
   assert_true(lastList ~= nil, "second preset list used")
+end
+
+-- 22. Guild gate blocks Absorb-after-Boss for non-HorizOn, missing, and wrong-case guilds.
+do
+  for _, opts in ipairs({ {guildName = "OtherGuild"}, {guildName = "horizon"}, {guildName = "HorizOn2"},
+    {guildName = ""}, {noGuild = true}, {noRoleModel = true} }) do
+    local env = makeEnv(opts)
+    env:addPlan(4, 100, {"a201"})
+    env:addGear(4, {attrEntry(5, 202, 50)})
+    env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+    assert_true(env:installBridge())
+    env:apply()
+    assert_equal(env.rpcCalls, 0, "blocked guild must not transfer")
+    assert_true(includes(env.logs, "GUILD_GATE allowed=0"), "blocked gate log")
+    assert_true(includes(env.logs, "BOSS_PRESETS_ABSORB skipped: guild not allowed"), "blocked absorb log")
+  end
+end
+
+-- 23. Guild gate allows exact HorizOn (trimmed) and skips when guild changes mid-run.
+do
+  local env = makeEnv({guildName = "  HorizOn  "})
+  env:addPlan(4, 100, {"a201"})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply()
+  assert_equal(env.rpcCalls, 1, "trimmed exact guild name allowed")
+  assert_true(includes(env.logs, "GUILD_GATE allowed=1 guild=HorizOn"), "allowed gate log")
+end
+
+do
+  local env = makeEnv()
+  env:setAbsorb("bossA", {p = {["4"] = {"a4"}, ["5"] = {"a5"}}})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addGear(5, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u4", 1, 1, true, attrEntry(10, 201, 100)))
+  env:addMove(5, makeMove("u5", 1, 1, true, attrEntry(11, 202, 100)))
+  local originalRpc = env.SkyStarController.ReqSkyStarAffix
+  env.SkyStarController.ReqSkyStarAffix = function(self, replace)
+    originalRpc(self, replace)
+    env.RoleInfoModel.playerData.guildData.guildName = "OtherGuild"
+  end
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 16})
+  assert_equal(env.rpcCalls, 1, "running absorb must stop after guild change")
+  assert_true(includes(env.logs, "GUILD_GATE allowed=0 guild=OtherGuild"), "mid-run block logged")
+  assert_true(includes(env.logs, "BOSS_PRESETS_ABSORB skipped"), "mid-run skip logged")
+end
+
+-- 24. Gate becomes allowed when a live RoleInfoModel appears later.
+do
+  local env = makeEnv({noRoleModel = true})
+  env:addPlan(4, 100, {"a201"})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply()
+  assert_equal(env.rpcCalls, 0, "no model blocks")
+  env.RoleInfoModel = {playerData = {playerId = 7001, name = "Tester",
+    guildData = {guildName = "HorizOn", guildUUId = 42}}}
+  env.BRTNW.BossPresets.Run({marker = 17}, {})
+  env:drain()
+  assert_equal(env.rpcCalls, 1, "later live model allows transfer")
+  assert_true(includes(env.logs, "GUILD_GATE allowed=1 guild=HorizOn"), "allowed after model load")
 end
 
 return "ALL TESTS PASSED"

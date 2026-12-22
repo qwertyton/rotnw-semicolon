@@ -39,6 +39,8 @@ local function makeEnv(opts)
   env.catalog = {entries = {}, tabs = {}, sections = {}}
   env.catalogIdOf = {}
   env.defines = {}
+  env.features = {}
+  env.setEnabledCalls = {}
   env.feature = {id = "auto_target_select", active = true, enabled = true}
   env.modules = {}
   env.timers = {}
@@ -53,6 +55,19 @@ local function makeEnv(opts)
   env.dungeonAuto = false
   env.featureActive = opts.featureActive ~= false
   env.featureEnabled = opts.featureEnabled ~= false
+  env.guildName = opts.guildName
+  if env.guildName == nil and not opts.noGuild then
+    env.guildName = "HorizOn"
+  end
+  if not opts.noRoleModel then
+    env.RoleInfoModel = {
+      playerData = {
+        playerId = 7001,
+        name = "Tester",
+        guildData = env.guildName == nil and nil or {guildName = env.guildName, guildUUId = 123},
+      },
+    }
+  end
   env.heroId = 9001
   env.names = opts.names or {[101] = "Alpha", [102] = "Bravo", [201] = "Charlie"}
   env.prefsData = opts.prefsData or {}
@@ -128,20 +143,38 @@ local function makeEnv(opts)
 
   env.BRTNW = {
     Log = function(msg) env.logs[#env.logs + 1] = tostring(msg) end,
-    Feature = function(id) return {active = true, enabled = true} end,
+    Feature = function(id) return env.features[id] end,
     Catalog = env.catalog,
     CatalogIdOf = env.catalogIdOf,
+    SetEnabled = function(id, on)
+      local feature = env.features[id]
+      if feature == nil then return false end
+      local enabled = on and true or false
+      env.setEnabledCalls[#env.setEnabledCalls + 1] = {id = id, on = enabled}
+      if feature.enabled == enabled then return true end
+      feature.enabled = enabled
+      for _, fn in ipairs(feature.toggles or {}) do
+        fn(enabled)
+      end
+      return true
+    end,
     Define = function(id, body)
       local feature = {
         id = id,
         active = env.featureActive,
         enabled = env.featureEnabled,
+        toggles = {},
         OnModule = function(self, name, callback)
           env.modules[name] = callback
           return true
         end,
+        OnToggle = function(self, fn)
+          self.toggles[#self.toggles + 1] = fn
+          return true
+        end,
       }
       env.defines[id] = {body = body, feature = feature}
+      env.features[id] = feature
       body(feature)
       return feature
     end,
@@ -707,6 +740,132 @@ do
   view:RefreshTargetList(false)
   assert_equal(rightScroll.content.sizeDelta.y, 2 * 36, "target content shrinks to two rows")
   assert_equal(rightScroll.content.anchoredPosition.y, 0, "scroll clamped when targets shrink")
+end
+
+-- 15. Guild gate hides Auto Target UI/settings until guild is exactly HorizOn.
+local function pollGuild(env)
+  local callback = env.modules["MainGame/UI/Module/RoleInfo/Model/RoleInfoModel"]
+  assert_true(type(callback) == "function", "RoleInfoModel poll callback missing")
+  callback({})
+end
+
+local function hasAutoTargetEntry(env)
+  for _, entry in ipairs(env.catalog.entries) do
+    if entry.feature == "auto_target_select" then return true end
+  end
+  return false
+end
+
+local function openUiView(env)
+  local hostClass = {OnInit = function(self) end}
+  local hostModule = env.modules["MainGame/UI/Module/Main/View/DwonRightView"]
+  assert_true(type(hostModule) == "function", "font host module hooked")
+  hostModule(hostClass)
+  local host = env.makeHost()
+  hostClass.OnInit(host)
+  local view = env:loadView()
+  env.viewList = {101, 102}
+  view.targetObjTrigger = env.newGo("trigger")
+  local canvasGo = env.newGo("Canvas")
+  canvasGo.transform.GetComponent = function(self, t)
+    if t == env.UnityEngine.Canvas then return {__canvas = true} end
+    return nil
+  end
+  view.targetObjTrigger.transform.parent = canvasGo.transform
+  view.settingObj = env.newGo("setting")
+  view.settingTypeBtn5 = env.newGo("ref")
+  return view
+end
+
+local function countDestroyed(env)
+  local count = 0
+  for _, go in ipairs(env.gos) do
+    if go.destroyed then count = count + 1 end
+  end
+  return count
+end
+
+for _, baseOpts in ipairs({ {noRoleModel = true}, {guildName = "horizon"}, {guildName = "OtherGuild"} }) do
+  local opts = {withUi = true}
+  for key, value in pairs(baseOpts) do opts[key] = value end
+  local env = makeEnv(opts)
+  local feature = env.features.auto_target_select
+  assert_equal(feature.enabled, false, "blocked before/without HorizOn")
+  assert_true(not hasAutoTargetEntry(env), "settings entry hidden while blocked")
+  assert_equal(env.BRTNW.SetEnabled("auto_target_select", true), false, "re-enable refused while blocked")
+  assert_equal(feature.enabled, false, "still disabled after refused enable")
+  assert_true(string.find(table.concat(env.logs, "\n"), "GUILD_GATE allowed=0", 1, true) ~= nil,
+    "blocked gate log")
+
+  local view = openUiView(env)
+  local gosBefore = #env.gos
+  view:OnOpen()
+  assert_equal(#env.gos, gosBefore, "no Auto Target UI objects built while blocked")
+  assert_equal(#env.clickables, 0, "no Auto Target button created while blocked")
+  env:nextTimer()
+  assert_equal(#env.gos, gosBefore, "timer must not build hidden UI")
+  assert_equal(env.selectCalls, 0, "timer must not select while blocked")
+  assert_equal(env.refreshes, 0, "timer must not refresh while blocked")
+end
+
+-- 16. Allowed HorizOn exposes UI; losing the guild destroys it; regaining rebuilds it.
+do
+  local env = makeEnv({withUi = true})
+  local feature = env.features.auto_target_select
+  assert_true(feature.enabled, "default HorizOn keeps feature enabled")
+  assert_true(hasAutoTargetEntry(env), "settings entry visible when allowed")
+  local view = openUiView(env)
+  local gosBeforeOpen = #env.gos
+  view:OnOpen()
+  assert_true(#env.gos > gosBeforeOpen, "Auto Target UI built when allowed")
+  local triggerButton
+  for _, entry in ipairs(env.clickables) do
+    if entry.btn.__go and entry.btn.__go.name == "AutoTargetListButton" then
+      triggerButton = entry.btn
+      break
+    end
+  end
+  assert_true(triggerButton ~= nil, "Auto Target button visible when allowed")
+  triggerButton.__click()
+
+  env.RoleInfoModel.playerData.guildData.guildName = "OtherGuild"
+  pollGuild(env)
+  assert_equal(feature.enabled, false, "guild loss disables feature")
+  assert_true(not hasAutoTargetEntry(env), "guild loss hides settings entry")
+  assert_equal(env.BRTNW.SetEnabled("auto_target_select", true), false, "cannot enable while blocked")
+  assert_true(countDestroyed(env) >= 2, "root and button destroyed on block")
+  local gosBefore = #env.gos
+  env:nextTimer()
+  assert_equal(#env.gos, gosBefore, "timer must not rebuild hidden UI")
+
+  env.RoleInfoModel.playerData.guildData.guildName = "HorizOn"
+  pollGuild(env)
+  assert_true(feature.enabled, "regaining HorizOn restores feature")
+  assert_true(hasAutoTargetEntry(env), "regaining HorizOn restores settings entry")
+  assert_true(#env.gos > gosBefore, "Auto Target UI rebuilt after allowed")
+  view:RefreshTargetList(false)
+  assert_equal(env.selectCalls, 1, "Auto Target works again after allowed")
+end
+
+-- 17. User's enabled preference is preserved across block/unblock transitions.
+do
+  local env = makeEnv()
+  local feature = env.features.auto_target_select
+  assert_true(env.BRTNW.SetEnabled("auto_target_select", false), "user can disable while allowed")
+  assert_equal(feature.enabled, false)
+  env.RoleInfoModel.playerData.guildData.guildName = "OtherGuild"
+  pollGuild(env)
+  assert_equal(feature.enabled, false)
+  env.RoleInfoModel.playerData.guildData.guildName = "HorizOn"
+  pollGuild(env)
+  assert_equal(feature.enabled, false, "user-disabled feature stays disabled after allowed")
+  assert_true(env.BRTNW.SetEnabled("auto_target_select", true), "user can enable while allowed")
+  env.RoleInfoModel.playerData.guildData.guildName = "OtherGuild"
+  pollGuild(env)
+  assert_equal(feature.enabled, false)
+  env.RoleInfoModel.playerData.guildData.guildName = "HorizOn"
+  pollGuild(env)
+  assert_equal(feature.enabled, true, "user-enabled feature is restored after allowed")
 end
 
 -- Own guild watcher logs the live guild name from RoleInfoModel.

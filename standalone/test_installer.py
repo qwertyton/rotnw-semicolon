@@ -99,7 +99,7 @@ def main() -> int:
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--install")
         assert rc == 0 and sha256_file(target6) == patched_hash
-        assert "v0.8.3" in out
+        assert "v0.8.4" in out
         print("PASS install idempotent")
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--verify")
@@ -122,6 +122,40 @@ def main() -> int:
         assert rc == 1 and target6.read_bytes() == junk, (rc, out, err)
         shutil.copy2(source_backup, target6)
         print("PASS unknown loader refusal")
+
+        # 2b. Foreign loader with explicit permission: back up, install, verify, restore exact bytes.
+        foreign_payload = b"foreign BetterRTNW loader payload " + bytes(range(256))
+        foreign_hash = hashlib.sha256(foreign_payload).hexdigest().upper()
+        root_f, target_f = make_root("roworldsea-foreign", rel)
+        target_f.write_bytes(foreign_payload)
+        rc, out, err = run(exe, env, "--game-root", str(root_f), "--install")
+        assert rc == 1 and target_f.read_bytes() == foreign_payload, (rc, out, err)
+        assert "--allow-unknown" in (out + err), (out, err)
+        rc, out, err = run(exe, env, "--game-root", str(root_f), "--install", "--allow-unknown")
+        assert rc == 0, (rc, out, err)
+        assert sha256_file(target_f) == patched_hash
+        foreign_backup = state_dir / f"foreign-BRTNW_Main-{foreign_hash}.bundle"
+        assert foreign_backup.is_file() and foreign_backup.read_bytes() == foreign_payload
+        state = json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
+        assert state["lastInstall"]["previousKind"] == "foreign"
+        assert state["lastInstall"]["previousSha256"] == foreign_hash
+        assert state["lastInstall"]["foreignBackup"] == str(foreign_backup)
+        rc, out, err = run(exe, env, "--game-root", str(root_f), "--verify")
+        assert rc == 0 and "Previous loader backup: OK" in out, (rc, out, err)
+        rc, out, err = run(exe, env, "--game-root", str(root_f), "--uninstall")
+        assert rc == 0 and target_f.read_bytes() == foreign_payload, (rc, out, err)
+        assert "Restored the previous loader from backup" in out, (rc, out, err)
+        print("PASS foreign loader backup/install/uninstall")
+
+        root_m, target_m = make_root("roworldsea-foreign-menu", rel)
+        menu_payload = foreign_payload + b" menu"
+        target_m.write_bytes(menu_payload)
+        rc, out, err = run(exe, env, "--game-root", str(root_m), input_text="1\ny\n0\n")
+        assert rc == 0 and sha256_file(target_m) == patched_hash, (rc, out, err)
+        assert "Back up this loader" in out, (rc, out, err)
+        rc, out, err = run(exe, env, "--game-root", str(root_m), "--uninstall")
+        assert rc == 0 and target_m.read_bytes() == menu_payload, (rc, out, err)
+        print("PASS foreign loader interactive confirmation")
 
         # 3. v7 path detection.
         rel7 = Path(*[("v7" if part.lower() == "v6" else part) for part in rel.parts])
@@ -158,7 +192,7 @@ def main() -> int:
 
         # 6. Version and online update check against a local mock GitHub release API.
         rc, out, err = run(exe, env, "--version")
-        assert rc == 0 and "0.8.3" in out, (rc, out, err)
+        assert rc == 0 and "0.8.4" in out, (rc, out, err)
 
         fake_exe = b"MZ" + b"fake-exe-payload" * 20
         fake_sha = hashlib.sha256(fake_exe).hexdigest().upper()

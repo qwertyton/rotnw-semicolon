@@ -25,10 +25,11 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-APP_VERSION = "0.8.3"
+APP_VERSION = "0.8.4"
 APP_TITLE = "rotnw-semicolon"
 BUNDLE_FILENAME = "BRTNW_Main.bundle"
 BASE_BACKUP_FILENAME = "base-BRTNW_Main.bundle"
+FOREIGN_BACKUP_PREFIX = "foreign-BRTNW_Main-"
 STATE_DIR_NAME = "BRTNW-Absorb-After-Boss"
 LEGACY_STATE_DIR = ("BetterRTNW", "absorb-after-boss-preset")
 GAME_PROCESS_NAMES = {"game.exe", "downloader.exe", "ragnarok the new world.exe"}
@@ -43,6 +44,10 @@ PROGRAM_FILENAME = "rotnw-semicolon.exe"
 
 class AppError(Exception):
     """An expected error that should be shown to the user."""
+
+
+class ForeignLoaderError(AppError):
+    """Installed loader hash is unknown and needs explicit permission to replace."""
 
 
 # ---------------------------------------------------------------------------
@@ -161,6 +166,10 @@ def state_file() -> Path:
 
 def base_backup_file() -> Path:
     return state_dir() / BASE_BACKUP_FILENAME
+
+
+def foreign_backup_file(digest: str) -> Path:
+    return state_dir() / f"{FOREIGN_BACKUP_PREFIX}{digest.upper()}.bundle"
 
 
 def legacy_state_dir() -> Path:
@@ -350,6 +359,37 @@ def ensure_base_backup(meta: dict, target: Path, target_digest: str) -> Path:
     )
 
 
+def restore_backup_for(meta: dict, installed_digest: str) -> dict:
+    """Describe the backup that uninstalling installed_digest would restore."""
+    normalized = installed_digest.upper()
+    state = load_state()
+    last = state.get("lastInstall")
+    if (
+        isinstance(last, dict)
+        and str(last.get("installedSha256") or "").upper() == normalized
+        and last.get("previousKind") == "foreign"
+    ):
+        expected = normalize_sha256(last.get("previousSha256") or "")
+        path = foreign_backup_file(expected) if expected else None
+        return {"kind": "foreign", "path": path, "sha256": expected,
+                "label": "previous loader backup"}
+    backup = find_valid_base_backup(meta)
+    return {"kind": "base", "path": backup,
+            "sha256": meta["baseBundleSha256"].upper() if backup is not None else None,
+            "label": "original BetterRTNW loader backup"}
+
+
+def backup_ready(info: dict) -> bool:
+    path = info.get("path")
+    expected = info.get("sha256")
+    if path is None or expected is None or not path.is_file():
+        return False
+    try:
+        return sha256_file(path) == expected
+    except OSError:
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Running game check
 # ---------------------------------------------------------------------------
@@ -400,7 +440,12 @@ def ensure_game_closed(allow_running: bool = False) -> None:
 # ---------------------------------------------------------------------------
 
 
-def cmd_install(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
+def cmd_install(
+    meta: dict,
+    root_override: str | None,
+    allow_running: bool = False,
+    allow_unknown: bool = False,
+) -> int:
     bundle = embedded_bundle(meta)
     root = game_root_for(meta, root_override)
     target = locate_target(root, meta)
@@ -426,16 +471,29 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
             print(f"Original loader backup: {backup}")
         return 0
 
-    if kind == "unknown":
-        raise AppError(
+    if kind == "unknown" and not allow_unknown:
+        raise ForeignLoaderError(
             "Installed loader does not match any known version; refusing to overwrite.\n"
             f"SHA-256 found:   {target_digest}\n"
-            f"Known base SHA-256: {meta['baseBundleSha256']}"
+            f"Known base SHA-256: {meta['baseBundleSha256']}\n"
+            "It may come from another BetterRTNW version or another program.\n"
+            "Run again with --allow-unknown (or confirm in the menu) to back it up and replace it.\n"
+            "No files were changed."
         )
 
-    ensure_game_closed(allow_running)
-    backup = ensure_base_backup(meta, target, target_digest)
-    previous_kind = kind
+    if kind == "unknown":
+        ensure_game_closed(allow_running)
+        backup = foreign_backup_file(target_digest)
+        original = target.read_bytes()
+        if sha256_bytes(original) != target_digest:
+            raise AppError("Installed loader changed while reading it; install cancelled.")
+        write_atomic(backup, original)
+        if not backup.is_file() or sha256_file(backup) != target_digest:
+            raise AppError("Failed to back up the existing loader; install cancelled.")
+    else:
+        ensure_game_closed(allow_running)
+        backup = ensure_base_backup(meta, target, target_digest)
+    previous_kind = "foreign" if kind == "unknown" else kind
     write_atomic(target, bundle)
     new_digest = sha256_file(target)
     if new_digest != patched_hash:
@@ -449,9 +507,7 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
             f"Expected: {patched_hash}\nFound:    {new_digest}"
         )
 
-    state = load_state()
-    state["gameRoot"] = str(root)
-    state["lastInstall"] = {
+    last_install = {
         "at": utc_now(),
         "appVersion": APP_VERSION,
         "target": str(target),
@@ -459,14 +515,25 @@ def cmd_install(meta: dict, root_override: str | None, allow_running: bool = Fal
         "baseSha256": meta["baseBundleSha256"],
         "installedSha256": patched_hash,
     }
+    if previous_kind == "foreign":
+        last_install["previousSha256"] = target_digest
+        last_install["foreignBackup"] = str(backup)
+    state = load_state()
+    state["gameRoot"] = str(root)
+    state["lastInstall"] = last_install
     save_state(state)
 
     print("\nInstalled successfully: " + APP_TITLE + f" v{APP_VERSION}")
     if previous_kind == "legacy":
         print("Upgraded from an older version using the existing original loader backup.")
+    elif previous_kind == "foreign":
+        print("The previous unknown loader was backed up and will be restored by uninstall.")
     print(f"Installed to: {target}")
     print(f"New SHA-256: {new_digest}")
-    print(f"Original loader backup: {backup}")
+    if previous_kind == "foreign":
+        print(f"Previous loader backup: {backup}")
+    else:
+        print(f"Original loader backup: {backup}")
     print("\nNext steps:")
     print("  1. If the game is open, close it completely and reopen it.")
     print("  2. Press Apply in Boss Presets as usual; Apocalypse Auto traits will be transferred")
@@ -497,24 +564,44 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
             f"SHA-256 found: {target_digest}"
         )
 
-    backup = find_valid_base_backup(meta)
-    if backup is None:
+    restore = restore_backup_for(meta, target_digest)
+    backup = restore.get("path")
+    expected_digest = restore.get("sha256")
+    if backup is None or expected_digest is None:
+        if restore["kind"] == "foreign":
+            raise AppError(
+                "State is missing the recorded backup for the previous loader; refusing to restore."
+            )
         raise AppError(
             "No valid original BetterRTNW loader backup was found, so it is not safe to restore.\n"
             f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}"
         )
-
+    if not backup.is_file():
+        if restore["kind"] == "foreign":
+            raise AppError(
+                "The backup of the previous loader is missing, so it is not safe to restore.\n"
+                f"Expected backup: {backup}\n"
+                f"Expected SHA-256: {expected_digest}"
+            )
+        raise AppError(
+            "No valid original BetterRTNW loader backup was found, so it is not safe to restore.\n"
+            f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}"
+        )
     backup_data = backup.read_bytes()
-    if sha256_bytes(backup_data) != meta["baseBundleSha256"]:
-        raise AppError("Original loader backup is corrupted; refusing to restore.")
+    actual_backup_digest = sha256_bytes(backup_data)
+    if actual_backup_digest != expected_digest:
+        raise AppError(
+            f"{restore['label']} is corrupted; refusing to restore.\n"
+            f"Expected: {expected_digest}\nFound:    {actual_backup_digest}"
+        )
 
     ensure_game_closed(allow_running)
     write_atomic(target, backup_data)
     restored_digest = sha256_file(target)
-    if restored_digest != meta["baseBundleSha256"]:
+    if restored_digest != expected_digest:
         raise AppError(
             "SHA-256 verification after restore failed.\n"
-            f"Expected: {meta['baseBundleSha256']}\nFound:    {restored_digest}"
+            f"Expected: {expected_digest}\nFound:    {restored_digest}"
         )
 
     state = load_state()
@@ -522,10 +609,13 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
     state.pop("lastInstall", None)
     save_state(state)
 
-    print("\nRestored the original BetterRTNW loader successfully.")
+    if restore["kind"] == "foreign":
+        print("\nRestored the previous loader from backup successfully.")
+    else:
+        print("\nRestored the original BetterRTNW loader successfully.")
     print(f"Loader file: {target}")
     print(f"SHA-256: {restored_digest}")
-    print("Close and reopen the game so it loads the original loader.")
+    print("Close and reopen the game so it loads the restored loader.")
     return 0
 
 
@@ -1110,13 +1200,24 @@ def collect_status(meta: dict, root_override: str | None) -> tuple[list[str], bo
         lines.append(f"Status: {kind_label(kind, meta)}")
         if kind == "unknown":
             ok = False
-        backup = find_valid_base_backup(meta)
-        if backup is not None:
-            lines.append(f"Original loader backup: OK ({backup})")
-        else:
-            lines.append("Original loader backup: missing")
-            if kind in ("patched", "legacy"):
+        restore = restore_backup_for(meta, digest)
+        if restore["kind"] == "foreign" and kind in ("patched", "legacy"):
+            if backup_ready(restore):
+                lines.append(f"Previous loader backup: OK ({restore['path']})")
+            else:
                 ok = False
+                lines.append(
+                    "Previous loader backup: ERROR "
+                    f"({restore.get('path') or 'missing'} - cannot uninstall safely)"
+                )
+        else:
+            backup = find_valid_base_backup(meta)
+            if backup is not None:
+                lines.append(f"Original loader backup: OK ({backup})")
+            else:
+                lines.append("Original loader backup: missing")
+                if kind in ("patched", "legacy"):
+                    ok = False
     except AppError as exc:
         ok = False
         lines.append(f"Game check: {exc}")
@@ -1145,10 +1246,16 @@ def print_short_status(meta: dict, root_override: str | None) -> None:
         backup = find_valid_base_backup(meta)
         print(f"  Game folder: {root}")
         print(f"  Loader status: {kind_label(kind, meta)}")
-        if backup is not None:
+        if kind in ("patched", "legacy"):
+            restore = restore_backup_for(meta, digest)
+            if backup_ready(restore):
+                print(f"  {restore['label'].capitalize()}: available")
+            elif restore["kind"] == "foreign":
+                print("  Previous loader backup: missing (cannot uninstall)")
+            else:
+                print("  Original loader backup: missing (cannot uninstall)")
+        elif backup is not None:
             print("  Original loader backup: available")
-        elif kind in ("patched", "legacy"):
-            print("  Original loader backup: missing (cannot uninstall)")
         else:
             print("  Original loader backup: none yet (created on install)")
         processes = running_game_processes()
@@ -1171,6 +1278,19 @@ def ask_yes_no(prompt: str) -> bool:
         print()
         return False
     return answer in ("y", "yes")
+
+
+def install_from_menu(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
+    try:
+        return cmd_install(meta, root_override, allow_running)
+    except ForeignLoaderError as exc:
+        print(f"\n[WARNING] {exc}")
+        if ask_yes_no(
+            "Back up this loader and replace it anyway? Uninstall will restore it. (y/N): "
+        ):
+            return cmd_install(meta, root_override, allow_running, allow_unknown=True)
+        print("Cancelled. No files were changed.")
+        return 1
 
 
 def interactive_menu(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
@@ -1197,7 +1317,7 @@ def interactive_menu(meta: dict, root_override: str | None, allow_running: bool 
             return 0
         try:
             if choice == "1":
-                cmd_install(meta, current_override, allow_running)
+                install_from_menu(meta, current_override, allow_running)
             elif choice == "2":
                 cmd_update(meta)
             elif choice == "3":
@@ -1244,6 +1364,11 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_argument("--set-game-root", metavar="PATH", help="save a custom game folder")
     parser.add_argument("--game-root", metavar="PATH", help="use this game folder for this command only")
     parser.add_argument("--yes", action="store_true", help="assume yes when installing an update")
+    parser.add_argument(
+        "--allow-unknown",
+        action="store_true",
+        help="replace an unknown loader after backing it up (uninstall restores it)",
+    )
     parser.add_argument("--version", action="store_true", help="print version and exit")
     parser.add_argument("--allow-running-game", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--apply-update", action="store_true", help=argparse.SUPPRESS)
@@ -1268,7 +1393,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         meta = load_meta()
         if args.install:
-            return cmd_install(meta, args.game_root, args.allow_running_game)
+            return cmd_install(meta, args.game_root, args.allow_running_game, args.allow_unknown)
         if args.uninstall:
             return cmd_uninstall(meta, args.game_root, args.allow_running_game)
         if args.verify:

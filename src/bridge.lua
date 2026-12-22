@@ -43,6 +43,7 @@ local function install()
   local k_DefaultSlotOrder = {4, 5, 6, 7, 8, 9, 10}
 
   local runner
+  local refreshGuildGate
   local startSeq = 0
 
   local function log(message)
@@ -523,6 +524,10 @@ local function install()
     if runner ~= r then
       return
     end
+    if not refreshGuildGate() then
+      finish("skipped", "guild not allowed")
+      return
+    end
     if SkyStarModel == nil or SkyStarController == nil or BagMainModel == nil then
       finish("stopped", "SkyStar modules unavailable")
       return
@@ -623,6 +628,10 @@ local function install()
 
   stepSlot = function(r)
     if runner ~= r or r.pending ~= nil then
+      return
+    end
+    if not refreshGuildGate() then
+      finish("skipped", "guild not allowed")
       return
     end
     if not apocalypseEnabled() then
@@ -726,7 +735,168 @@ local function install()
     sendPrepared(r, slotId, move)
   end
 
+  -- Guild gate: only characters whose guild name is exactly "HorizOn" may use
+  -- the features added or modified by rotnw-semicolon. The state starts blocked
+  -- until the live RoleInfoModel confirms the guild name. Blocked only disables
+  -- the gated features (never rewrites their saved PlayerPrefs preference) and
+  -- hides their entries from BetterRTNW Settings.
+  local k_GuildGateName = "HorizOn"
+  local k_GatedFeatureList = {"boss_presets", "dismantle_filters", "auto_target_select"}
+  local k_GatedFeatureSet = {}
+  for _, id in ipairs(k_GatedFeatureList) do
+    k_GatedFeatureSet[id] = true
+  end
+  local guildGate = {
+    name = nil,
+    allowed = false,
+    seen = false,
+    prefs = {},
+    features = {},
+    catalogAll = nil,
+  }
+
+  local function trimGuildName(value)
+    if type(value) ~= "string" then
+      return nil
+    end
+    return string.match(value, "^%s*(.-)%s*$")
+  end
+
+  local function readOwnGuildInfo()
+    local model = rawget(_G, "RoleInfoModel")
+    if nil == model then
+      return nil
+    end
+    local player = model.playerData
+    if nil == player then
+      return nil
+    end
+    local guild = player.guildData
+    if nil == guild then
+      return "", nil, trimGuildName(player.name) or "", player.playerId
+    end
+    return trimGuildName(guild.guildName) or "", guild.guildUUId,
+      trimGuildName(player.name) or "", player.playerId
+  end
+
+  local function setFeatureEnabledRaw(feature, enabled)
+    if feature.enabled == enabled then
+      return
+    end
+    feature.enabled = enabled
+    local toggles = feature.toggles
+    if type(toggles) == "table" then
+      for _, fn in ipairs(toggles) do
+        local ok, err = pcall(fn, enabled)
+        if not ok then
+          log("GUILD_GATE toggle error " .. tostring(feature.id) .. ": " .. tostring(err))
+        end
+      end
+    end
+  end
+
+  local function applyCatalogVisibility()
+    local catalog = root.Catalog
+    if type(catalog) ~= "table" or type(catalog.entries) ~= "table" or nil == guildGate.catalogAll then
+      return
+    end
+    local entries = catalog.entries
+    local kept = {}
+    for _, entry in ipairs(guildGate.catalogAll) do
+      local featureId = type(entry) == "table" and entry.feature or nil
+      if guildGate.allowed or not k_GatedFeatureSet[featureId] then
+        kept[#kept + 1] = entry
+      end
+    end
+    for index = #entries, 1, -1 do
+      entries[index] = nil
+    end
+    for index, entry in ipairs(kept) do
+      entries[index] = entry
+    end
+  end
+
+  local function applyGuildGate()
+    for _, id in ipairs(k_GatedFeatureList) do
+      local feature = guildGate.features[id]
+      if nil == feature and type(root.Feature) == "function" then
+        local ok, found = pcall(root.Feature, id)
+        if ok and type(found) == "table" then
+          feature = found
+          guildGate.features[id] = feature
+        end
+      end
+      if type(feature) == "table" then
+        if nil == guildGate.prefs[id] then
+          guildGate.prefs[id] = feature.enabled ~= false
+        end
+        local target = guildGate.allowed and guildGate.prefs[id] or false
+        if feature.enabled ~= target then
+          setFeatureEnabledRaw(feature, target)
+        end
+      end
+    end
+    applyCatalogVisibility()
+  end
+
+  local function setGuildName(rawName)
+    local name = trimGuildName(rawName)
+    local allowed = name ~= nil and name == k_GuildGateName
+    if guildGate.seen and guildGate.allowed == allowed and guildGate.name == name then
+      return
+    end
+    guildGate.seen = true
+    guildGate.allowed = allowed
+    guildGate.name = name
+    applyGuildGate()
+    local shown = (name ~= nil and "" ~= name) and name or "<none>"
+    log("GUILD_GATE allowed=" .. (allowed and "1" or "0") .. " guild=" .. shown)
+    if not allowed and runner ~= nil then
+      finish("skipped", "guild not allowed")
+    end
+  end
+
+  refreshGuildGate = function()
+    local okRead, name = pcall(readOwnGuildInfo)
+    if not okRead then
+      name = nil
+    end
+    setGuildName(name)
+    return guildGate.allowed
+  end
+
+  local function installGuildGate()
+    local catalog = root.Catalog
+    if type(catalog) == "table" and type(catalog.entries) == "table" and nil == guildGate.catalogAll then
+      guildGate.catalogAll = {}
+      for index, entry in ipairs(catalog.entries) do
+        guildGate.catalogAll[index] = entry
+      end
+    end
+    local originalSetEnabled = root.SetEnabled
+    if type(originalSetEnabled) == "function" and not root.__BRTNW_GUILD_GATE_SETENABLED then
+      root.__BRTNW_GUILD_GATE_SETENABLED = true
+      root.SetEnabled = function(id, on)
+        if k_GatedFeatureSet[id] and not guildGate.allowed then
+          return false
+        end
+        local result = originalSetEnabled(id, on)
+        if k_GatedFeatureSet[id] and guildGate.allowed then
+          guildGate.prefs[id] = on and true or false
+        end
+        return result
+      end
+    end
+    applyGuildGate()
+    refreshGuildGate()
+    return true
+  end
+
   local function start(key)
+    if not refreshGuildGate() then
+      log("BOSS_PRESETS_ABSORB skipped: guild not allowed")
+      return
+    end
     if runner ~= nil then
       log("BOSS_PRESETS_ABSORB replacing active run")
       finish("replaced", "new apply")
@@ -796,6 +966,10 @@ local function install()
   end
 
   local function startSoon(key)
+    if not refreshGuildGate() then
+      log("BOSS_PRESETS_ABSORB skipped: guild not allowed")
+      return
+    end
     startSeq = startSeq + 1
     local seq = startSeq
     if runner ~= nil then
@@ -1255,6 +1429,23 @@ local function install()
 
       local buildUi, togglePanel, refreshPanel, updateUiFromView
 
+      local function destroyUi()
+        local ui = state.ui
+        state.ui = nil
+        state.uiOpen = false
+        state.uiSig = nil
+        if nil ~= ui then
+          pcall(function()
+            if nil ~= ui.root then
+              UnityEngine.Object.Destroy(ui.root)
+            end
+            if nil ~= ui.button then
+              UnityEngine.Object.Destroy(ui.button)
+            end
+          end)
+        end
+      end
+
       local function ensureTimer()
         state.token = state.token + 1
         local token = state.token
@@ -1279,7 +1470,7 @@ local function install()
                 end
               end
             end
-            if nil == state.ui then
+            if isOn() and nil == state.ui then
               pcall(buildUi, view)
             end
             if nil ~= updateUiFromView then
@@ -1612,7 +1803,7 @@ local function install()
       end
 
       buildUi = function(view)
-        if state.ui ~= nil or nil == view then
+        if not isOn() or state.ui ~= nil or nil == view then
           return state.ui ~= nil
         end
         local bossKit, hudCount = findBossPresetKit()
@@ -1933,6 +2124,9 @@ local function install()
       end
 
       togglePanel = function(view)
+        if not isOn() then
+          return
+        end
         if state.ui == nil and not buildUi(view) then
           return
         end
@@ -1961,19 +2155,7 @@ local function install()
 
       F:OnModule("MainGame/UI/Module/GuildGVG/View/TargetListView", function(View)
         wrapAfter(View, "OnOpen", function(self)
-          if state.ui ~= nil then
-            pcall(function()
-              if nil ~= state.ui.root then
-                UnityEngine.Object.Destroy(state.ui.root)
-              end
-              if nil ~= state.ui.button then
-                UnityEngine.Object.Destroy(state.ui.button)
-              end
-            end)
-            state.ui = nil
-            state.uiOpen = false
-            state.uiSig = nil
-          end
+          destroyUi()
           state.view = self
           state.lastId = nil
           state.lastSkip = nil
@@ -1982,9 +2164,11 @@ local function install()
           state.observed = nil
           state.autoId = nil
           state.manualId = nil
-          local okOpenUi, openedUi = pcall(buildUi, self)
-          targetLog("open uiHost=" .. tostring(state.uiHost ~= nil) .. " font=" .. tostring(state.font ~= nil)
-            .. " ui=" .. tostring(state.ui ~= nil) .. " ok=" .. tostring(okOpenUi and openedUi == true))
+          if isOn() then
+            local okOpenUi, openedUi = pcall(buildUi, self)
+            targetLog("open uiHost=" .. tostring(state.uiHost ~= nil) .. " font=" .. tostring(state.font ~= nil)
+              .. " ui=" .. tostring(state.ui ~= nil) .. " ok=" .. tostring(okOpenUi and openedUi == true))
+          end
           ensureTimer()
         end)
         wrapAfter(View, "OnClose", function(self)
@@ -2027,6 +2211,17 @@ local function install()
       bindFontHost("MainGame/UI/Module/Main/View/DwonRightView")
       bindFontHost("MainGame/UI/Module/Main/PCView/SkillView_PC")
 
+      local function onFeatureToggle(enabled)
+        if not enabled then
+          destroyUi()
+        elseif state.view ~= nil then
+          pcall(buildUi, state.view)
+        end
+      end
+      if type(F.OnToggle) == "function" then
+        F:OnToggle(onFeatureToggle)
+      end
+
       F.AutoTarget = {
         Add = addPreferred,
         Remove = removePreferred,
@@ -2039,7 +2234,7 @@ local function install()
           return out
         end,
         Open = function()
-          if nil ~= state.view then
+          if nil ~= state.view and isOn() then
             togglePanel(state.view)
           end
         end,
@@ -2054,6 +2249,7 @@ local function install()
   end
 
   installTargetAuto()
+  installGuildGate()
 
   -- Own guild check: log the active character's guild name from the live
   -- RoleInfoModel so any user can verify it from BRTNW_loader.log. The name is
@@ -2091,7 +2287,7 @@ local function install()
         end
         local guild = player.guildData
         if nil == guild then
-          return nil
+          return "", nil, trim(player.name) or "", player.playerId
         end
         return trim(guild.guildName) or "", guild.guildUUId, trim(player.name) or "", player.playerId
       end
@@ -2099,6 +2295,7 @@ local function install()
       local function poll()
         local okRead, name, guildId, roleName, playerId = pcall(readOwn)
         if not okRead then
+          setGuildName(nil)
           local text = tostring(name)
           if text ~= lastError then
             lastError = text
@@ -2108,9 +2305,11 @@ local function install()
         end
         lastError = nil
         if nil == name then
+          setGuildName(nil)
           lastKey = nil
           return
         end
+        setGuildName(name)
         local key = tostring(name) .. "|" .. tostring(guildId or "") .. "|" .. tostring(roleName) .. "|" .. tostring(playerId or "")
         if key == lastKey then
           return
@@ -2193,11 +2392,15 @@ local function install()
         originalFinish(session)
       end
       if session ~= nil and session.ok == true then
-        local key = appliedKey
-        if nil == key then
-          key = lastAppliedKey()
+        if refreshGuildGate() then
+          local key = appliedKey
+          if nil == key then
+            key = lastAppliedKey()
+          end
+          startSoon(key)
+        else
+          log("BOSS_PRESETS_ABSORB skipped: guild not allowed")
         end
-        startSoon(key)
       end
     end
     return originalRun(plan, wrapped)
