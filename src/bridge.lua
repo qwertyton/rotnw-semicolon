@@ -44,6 +44,8 @@ local function install()
 
   local runner
   local refreshGuildGate
+  local ownGuildPoll
+  local ownGuildRestartTimer
   local startSeq = 0
 
   local function log(message)
@@ -1295,6 +1297,9 @@ local function install()
       end
 
       local function refreshAuto(view)
+        if not refreshGuildGate() then
+          return
+        end
         local list = view ~= nil and view.m_targetObjectList or nil
         if type(list) ~= "table" or #list == 0 then
           state.lastId = nil
@@ -1455,6 +1460,7 @@ local function install()
           end
           local view = state.view
           if view ~= nil then
+            refreshGuildGate()
             if isOn() then
               local targetListObj = view.targetListObj
               local active = targetListObj ~= nil and targetListObj.activeSelf == true
@@ -2155,6 +2161,7 @@ local function install()
 
       F:OnModule("MainGame/UI/Module/GuildGVG/View/TargetListView", function(View)
         wrapAfter(View, "OnOpen", function(self)
+          refreshGuildGate()
           destroyUi()
           state.view = self
           state.lastId = nil
@@ -2265,7 +2272,7 @@ local function install()
 
     local ok, err = pcall(root.Define, "own_guild_watch", function(F)
       local k_PollMs = 2000
-      local started = false
+      local timerGen = 0
       local lastKey
       local lastError
 
@@ -2340,24 +2347,61 @@ local function install()
         return okTimer
       end
 
-      local function tick()
-        poll()
-        addTimer(k_PollMs, tick)
-      end
-
+      -- XHBattleMain timers belong to the current scene and stop when the
+      -- player logs out or switches characters. Each new timer gets a new
+      -- generation; older timer chains exit on their next tick, so calling
+      -- ensureTimer again from a fresh scene keeps polling alive.
       local function ensureTimer()
-        if started then
-          return
+        timerGen = timerGen + 1
+        local gen = timerGen
+        local function tick()
+          if gen ~= timerGen then
+            return
+          end
+          poll()
+          addTimer(k_PollMs, tick)
         end
-        if addTimer(k_PollMs, tick) then
-          started = true
-        end
+        addTimer(k_PollMs, tick)
       end
 
       F:OnModule("MainGame/UI/Module/RoleInfo/Model/RoleInfoModel", function()
         poll()
         ensureTimer()
       end)
+
+      -- The main HUD views are rebuilt when entering the game or switching
+      -- characters. Re-read the guild and restart the scene timer there so the
+      -- gate follows the newly logged-in character instead of a dead timer.
+      -- Wrap OnInit directly (same approach as Auto Target Select) to avoid
+      -- touching BetterRTNW's fingerprint table.
+      local function bindViewRefresh(moduleName)
+        F:OnModule(moduleName, function(View)
+          if type(View) ~= "table" or rawget(View, "__BRTNW_GUILD_GATE_ONINIT") then
+            return
+          end
+          local original = View.OnInit
+          if type(original) ~= "function" then
+            return
+          end
+          View.__BRTNW_GUILD_GATE_ONINIT = true
+          View.OnInit = function(self, ...)
+            local results = table.pack(original(self, ...))
+            local ok, err = pcall(function()
+              poll()
+              ensureTimer()
+            end)
+            if not ok then
+              log("OWN_GUILD init hook error: " .. tostring(err))
+            end
+            return table.unpack(results, 1, results.n)
+          end
+        end)
+      end
+      bindViewRefresh("MainGame/UI/Module/Main/View/DwonRightView")
+      bindViewRefresh("MainGame/UI/Module/Main/PCView/SkillView_PC")
+
+      ownGuildPoll = poll
+      ownGuildRestartTimer = ensureTimer
 
       root.OwnGuildName = function()
         local okRead, name = pcall(readOwn)

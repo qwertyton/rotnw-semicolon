@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.4)
+# rotnw-semicolon (v0.8.5)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -265,6 +265,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.5 แก้ Guild Gate ไม่ตามตัวละครใหม่หลัง logout/สลับตัวละคร: ผูก poll/restart timer กับ Main HUD `OnInit`
+  ของแต่ละ scene, refresh gate ตอนเปิด/รีเฟรช Auto Target และเพิ่ม legacy hash v0.8.3 (`F7C8DC16...`) กับ v0.8.4 (`C96D8B05...`) ให้อัปเกรดได้
 - 2026-12-22: build v0.8.4 เพิ่ม Guild Gate (ใช้ได้เฉพาะตัวละครในกิล `HorizOn`, ซ่อน UI เงียบ ๆ ถ้าไม่ผ่าน)
   และ Unknown Loader Fallback (`--allow-unknown` + สำรอง/คืน loader ต่างถิ่น); อัปเดตจาก loader v0.8.3 (`F7C8DC16...`)
 - 2026-12-22: build v0.8.3 เพิ่ม Own Guild Check: อ่านชื่อกิลของตัวละครตัวเองจาก `RoleInfoModel.playerData.guildData.guildName`
@@ -364,14 +366,14 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.4)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.5)
 
 - Standalone EXE SHA-256:
-  `E6D31EF67A577B7C2716B398002B93E48265F254BAD5FFB74ABFF1F654CCF41F`
+  `59AFA98D47AC9BC32762BAEC2E9F634D90007FA36E35BF30253904EFC1D98529`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `C96D8B056749FBB54D7421AADB2CEBDDF661683A324C3468AA7871662BF1EE51`
+  `6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56`
 - Boss Presets source SHA-256:
   `67650A41B13B7FFAD6D913B5AC8F50B016B2DBF2727FD35F2E54A851C9F7157B`
 - Boss Presets proto 40 SHA-256:
@@ -382,8 +384,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `262C72D0AD8545A61B6BA7BA8A46CF2456C8677BCDAFBCB64EAA0A7E8F77DE49`
   (size 46374)
 - Bridge wrapper SHA-256:
-  `B009AB29D641CF002145744C5687C61B0EBA41F781B85AE3F36AAED34C5720F1`
+  `851F8DFB54C2AD5FE4BDF9BF8EB2EC2050793EF7A28165DD6C16759BE2379EEF`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `C96D8B056749FBB54D7421AADB2CEBDDF661683A324C3468AA7871662BF1EE51` (v0.8.4)
   - `F7C8DC16D23363B54698D81D608716C9E971F2BA8DC7A9AFC5006D9E3EC31823` (v0.8.3)
   - `9C658D9CC0F3AA0E5834D2FE62496087E6B5994F4AA409B77F753DFEABCCA700` (v0.8.2)
   - `D08F0F812F30D2DDA83F9A17983E4801FA8C985E1E83CED786D2C61762C04B26` (v0.8.1)

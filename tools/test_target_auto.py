@@ -40,6 +40,7 @@ local function makeEnv(opts)
   env.catalogIdOf = {}
   env.defines = {}
   env.features = {}
+  env.moduleLists = {}
   env.setEnabledCalls = {}
   env.feature = {id = "auto_target_select", active = true, enabled = true}
   env.modules = {}
@@ -165,12 +166,35 @@ local function makeEnv(opts)
         enabled = env.featureEnabled,
         toggles = {},
         OnModule = function(self, name, callback)
-          env.modules[name] = callback
+          local list = env.moduleLists[name]
+          if nil == list then
+            list = {}
+            env.moduleLists[name] = list
+          end
+          list[#list + 1] = callback
+          env.modules[name] = function(...)
+            local args = table.pack(...)
+            for _, cb in ipairs(list) do
+              cb(table.unpack(args, 1, args.n))
+            end
+          end
           return true
         end,
         OnToggle = function(self, fn)
           self.toggles[#self.toggles + 1] = fn
           return true
+        end,
+        After = function(self, holder, key, fn)
+          local original = holder[key]
+          if type(original) ~= "function" then
+            return nil
+          end
+          holder[key] = function(...)
+            local results = table.pack(original(...))
+            fn(results, ...)
+            return table.unpack(results, 1, results.n)
+          end
+          return original
         end,
       }
       env.defines[id] = {body = body, feature = feature}
@@ -866,6 +890,30 @@ do
   env.RoleInfoModel.playerData.guildData.guildName = "HorizOn"
   pollGuild(env)
   assert_equal(feature.enabled, true, "user-enabled feature is restored after allowed")
+end
+
+-- 18. Character switch / new scene: old scene timer is gone, Main view OnInit re-polls and restarts it.
+do
+  local env = makeEnv({withUi = true})
+  local feature = env.features.auto_target_select
+  assert_true(feature.enabled, "initial HorizOn allowed")
+  env.RoleInfoModel.playerData.playerId = 999
+  env.RoleInfoModel.playerData.name = "OtherChar"
+  env.RoleInfoModel.playerData.guildData.guildName = "OtherGuild"
+  -- The game clears its scene timers when leaving/entering with another character.
+  env.timers = {}
+  env.timerIndex = 0
+  local hostClass = {OnInit = function(self) end}
+  env.modules["MainGame/UI/Module/Main/View/DwonRightView"](hostClass)
+  local host = env.makeHost()
+  hostClass.OnInit(host)
+  assert_equal(feature.enabled, false, "new scene OnInit must detect the other guild")
+  assert_true(not hasAutoTargetEntry(env), "settings hidden after character switch")
+  assert_true(#env.timers >= 1, "new scene timer must be scheduled")
+  env.RoleInfoModel.playerData.guildData.guildName = "HorizOn"
+  env:nextTimer()
+  assert_true(feature.enabled, "restarted scene timer must follow the new guild")
+  assert_true(hasAutoTargetEntry(env), "settings restored after allowed on new character")
 end
 
 -- Own guild watcher logs the live guild name from RoleInfoModel.
