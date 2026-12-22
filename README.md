@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.6)
+# rotnw-semicolon (v0.8.7)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -35,6 +35,7 @@
 - ปุ่ม **All traits** ใน panel เปิดโหมดให้ Starcore **ทุกชิ้น** เข้าจัดอันดับอัตโนมัติ (ไม่ต้องเลือก trait;
   ปุ่มบนหน้าแยกจะแสดง `Top 2 (All)`); ถ้าอยู่ในโหมดนี้แล้วกด trait ตัวใดตัวหนึ่ง ระบบจะออกจากโหมด All
   และเลือกทุก trait ยกเว้นตัวที่กด
+- การเปิด/ปิด **All traits** ไม่ลบ trait ที่ผู้ใช้เลือกไว้ก่อนหน้า: ปิด All แล้วรายการที่เลือกไว้จะกลับมาครบ (v0.8.7)
 - ระบบเก็บ Starcore ไว้เฉพาะ **Top 2 ของแต่ละชนิดช่อง gear** โดยเรียงจาก **คะแนนรวมของทั้งชิ้น**
   (Starcore เครื่องประดับที่ใช้ได้ทั้งช่อง 9/10 ถือเป็นชนิดเดียวกัน)
 - **คะแนนรวมคิดจากทุก trait ที่อยู่ใน Starcore ชิ้นนั้น** ไม่ใช่แค่ trait ที่เลือก:
@@ -276,6 +277,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-22: build v0.8.7 แก้ Top 2: กด All traits แล้วไม่ลบ trait ที่เลือกไว้เดิม (การเปิด/ปิด All ไม่ทำลาย selection เดิม)
 - 2026-12-22: build v0.8.6 ขยาย Special Skills ใน Boss Presets เป็น 5 ช่อง (Weapon, Armor, Garment, Accessory 1, Accessory 2),
   ปรับ Auto planner ให้เลือกพร้อมกันทุกช่องโดยไม่ให้ StuntGroup ชนกัน, แก้ตัวกรอง group ในหน้าต่างเลือก skill ให้ครบทุกช่องที่ fix ไว้
 - 2026-12-22: build v0.8.5 แก้ Guild Gate ไม่ตามตัวละครใหม่หลัง logout/สลับตัวละคร: ผูก poll/restart timer กับ Main HUD `OnInit`
@@ -379,26 +381,27 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.6)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.7)
 
 - Standalone EXE SHA-256:
-  `F3C7C1529597D7B66DE4A7D13885B2C4D56C361D6C81EC49F8FCF76818EF18A0`
+  `F4F60FA59430BD06D85CD81321310F7743B6314FC9B33C2000E65AA27653660E`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58`
+  `320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E`
 - Boss Presets source SHA-256:
   `5D7BF0275A12654FECB6B1ED896ED14F8663DB05F502E79B0582622F71A60296`
 - Boss Presets proto 40 SHA-256:
   `5D731111DD80C562DC2DC75C5D8FA5BAED1001F87AAC7261D2C957A8F7AC31DE`
 - Dismantle Filters source SHA-256:
-  `97AC3D80AF0208577B23AC3BD90F41410B37CCA54F3216498E00F1DFC1046704`
+  `8EE3CEE4A5A667F893F40A7C4A611899AF9F8E327B0C2E9F6083EF6792A68AC4`
 - Dismantle Filters proto 42 SHA-256:
-  `262C72D0AD8545A61B6BA7BA8A46CF2456C8677BCDAFBCB64EAA0A7E8F77DE49`
-  (size 46374)
+  `E2566CCE9851ED833EBD7FB7B2526CCC42D9A47CE4B3E8D258D16C0493BF7D7C`
+  (size 46354)
 - Bridge wrapper SHA-256:
   `851F8DFB54C2AD5FE4BDF9BF8EB2EC2050793EF7A28165DD6C16759BE2379EEF`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58` (v0.8.6)
   - `6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56` (v0.8.5)
   - `C96D8B056749FBB54D7421AADB2CEBDDF661683A324C3468AA7871662BF1EE51` (v0.8.4)
   - `F7C8DC16D23363B54698D81D608716C9E971F2BA8DC7A9AFC5006D9E3EC31823` (v0.8.3)

@@ -407,8 +407,10 @@ BAG = {
   star("w3", 1301, {attr(201, 400, 1)}),
   star("w2", 1301, {attr(201, 360, 1)}),
   star("w1", 1301, {attr(201, 300, 1)}),
+  star("a1", 1302, {attr(301, 500, 1)}),
 }
-M.Store().top = {}
+M.Store().top = {a201 = "ATK%", a301 = "Max HP%"}
+M.Store().topAll = false
 M.NewPass()
 Color = {New = function(r, g, b, a) return {r = r, g = g, b = b, a = a} end}
 Vector2 = {New = function(x, y) return {x = x, y = y} end}
@@ -474,22 +476,25 @@ local clicks = panel.list.clicks
 assert(#clicks >= 2, "top panel has All and trait chips")
 clicks[1]()
 assert_equal(M.Store().topAll, true, "All chip enables all traits")
-assert_equal(next(M.Store().top), nil, "All mode clears explicit trait map")
+assert_equal(M.Store().top.a201, "ATK%", "All mode keeps explicit trait selection")
+assert_equal(M.Store().top.a301, "Max HP%", "All mode keeps every selected trait")
 local allClicks = panel.list.clicks
 assert_equal(allClicks[2] ~= clicks[1], true, "panel redraws after All click")
-allClicks[2]()
-assert_equal(M.Store().topAll, false, "trait click leaves All mode")
-assert_equal(M.Store().top.a201, nil, "clicked trait is excluded from all selection")
-assert_equal(panel.list.clicks[1] ~= clicks[1], true, "trait click redraws panel")
+allClicks[1]()
+assert_equal(M.Store().topAll, false, "All chip toggles off")
+assert_equal(M.Store().top.a201, "ATK%", "All off restores preserved trait selection")
+assert_equal(M.Store().top.a301, "Max HP%", "All off restores all preserved traits")
+-- All on then click a trait: exits All mode and selects every other trait.
 panel.list.clicks[1]()
 assert_equal(M.Store().topAll, true, "All chip re-enables all traits")
 local allClicks2 = panel.list.clicks
-allClicks2[1]()
-assert_equal(M.Store().topAll, false, "All chip toggles off")
-assert_equal(M.Store().top.a201, nil, "All off leaves empty selection")
+allClicks2[2]()
+assert_equal(M.Store().topAll, false, "trait click leaves All mode")
+assert_equal(M.Store().top.a201, nil, "clicked trait is excluded from all selection")
+assert_equal(M.Store().top.a301, "Max HP%", "other traits selected after exclude")
 local lastClicks = panel.list.clicks
 lastClicks[2]()
-assert_equal(M.Store().top.a201, "ATK%", "trait chip selects trait after All off")
+assert_equal(M.Store().top.a201, "ATK%", "trait chip selects trait")
 panel.list.clicks[2]()
 assert_equal(M.Store().top.a201, nil, "trait chip deselects trait")
 panel.close()

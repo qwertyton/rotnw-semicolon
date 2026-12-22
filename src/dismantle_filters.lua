@@ -1029,7 +1029,6 @@ BRTNW.Define("dismantle_filters", function(F)
           data.topAll = false
         else
           data.topAll = true
-          data.top = {}
         end
         changed()
       end}})
