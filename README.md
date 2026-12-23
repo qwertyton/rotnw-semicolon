@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.8)
+# rotnw-semicolon (v0.8.9)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -25,33 +25,6 @@
   และจะสลับให้เฉพาะเมื่อค่าที่ได้ดีกว่าเดิม
 - เลือกเองรายช่องได้ (`{t = skillId}`) และหน้าต่างเลือก skill จะซ่อน group ที่ถูกใช้โดยช่องที่ fix ไว้แล้วทุกช่อง
 - ยังใช้เงื่อนไขเดิม: ไอเทมผูก账号, `IsStuntSlotOpen(slot)`, donor ที่โอนได้ฟรี และ `EquipSwapType_Stunt`
-
-## Dismantle Filters: Keep Top 2 (v0.8.0+)
-
-เพิ่มปุ่ม **Top 2** ข้างปุ่ม **Filters** ในหน้าแยก Starcore (Apocalypse/apo):
-
-- ปุ่ม Top 2 แสดงเฉพาะแท็บแยก Starcore (ไม่แสดงในหน้าแยก gear หรือขาย gear)
-- กดแล้วเปิด panel **Keep Top 2** คล้าย Filters เลือก trait ได้หลายตัวพร้อมกัน
-- ปุ่ม **All traits** ใน panel เปิดโหมดให้ Starcore **ทุกชิ้น** เข้าจัดอันดับอัตโนมัติ (ไม่ต้องเลือก trait;
-  ปุ่มบนหน้าแยกจะแสดง `Top 2 (All)`); ถ้าอยู่ในโหมดนี้แล้วกด trait ตัวใดตัวหนึ่ง ระบบจะออกจากโหมด All
-  และเลือกทุก trait ยกเว้นตัวที่กด
-- การเปิด/ปิด **All traits** ไม่ลบ trait ที่ผู้ใช้เลือกไว้ก่อนหน้า: ปิด All แล้วรายการที่เลือกไว้จะกลับมาครบ (v0.8.7)
-- ระบบเก็บ Starcore ไว้ **Top 2 ต่อ trait ที่เลือก × ชนิด gear** (อาวุธ โล่ เสื้อ ผ้าคลุม เท้า ประดับ;
-  Starcore เครื่องประดับที่ใช้ได้ทั้งช่อง 9/10 ถือเป็นชนิดเดียวกัน) (v0.8.8)
-  - เลือก `ATK%` → เก็บ `ATK%` ของอาวุธ 2 ชิ้น, `ATK%` ของประดับ 2 ชิ้น, และ `ATK%` ของชนิดอื่นถ้ามี
-  - ถ้าเลือกหลาย trait จะเก็บ Top 2 ให้แยกกันทุก trait (Starcore ที่มีทั้งสอง trait ถูกเก็บครั้งเดียว)
-  - กด `All traits` → ทำแบบเดียวกันกับทุก trait อัตโนมัติ
-  - ลูกแก้วที่ถูกเก็บไว้จะถูกเก็บทั้งลูก ออฟอื่นที่ติดมาด้วยไม่ถูกลบ/ไม่ถูกตัดออก
-- **คะแนนที่ใช้จัดอันดับคือคะแนนรวมของทั้งชิ้น** (ทุก trait ในชิ้นนั้นนับรวมกัน ไม่ใช่แค่ trait ที่เลือก):
-  - trait ที่เป็น `%` ใช้ค่า % ปัจจุบัน (effective value = `attr_value × ตัวคูณฤดูกาล` เหมือน Apocalypse Auto)
-  - trait แบบตัวเลขที่ไม่มี `%` ใช้ค่าตัวเลขนั้น
-  - trait ประเภท skill/buff ที่ไม่มีตัวเลข ใช้ quality ในการจัดอันดับ
-- เก็บเพียง 2 ชิ้นแบบเคร่งครัดต่อ (trait × ชนิด gear); ชิ้นที่เหลือ (คะแนนต่ำกว่า) จะอยู่ในรายการแยก;
-  ถ้าคะแนนเท่ากันเรียงตามผลรวม quality สูงก่อน แล้วตาม uuid
-- ทำงานร่วมกับ Filters เดิมได้: Starcore ที่ Filters เดิมเก็บไว้หรือ Top 2 เก็บไว้จะถูกเก็บ (union)
-- บันทึกแยกตามผู้เล่นใน `PlayerPrefs` key `BRTNW_DismantleFilters_<playerId>` ฟิลด์ `top` และ `topAll`
-- เปลี่ยนตัวเลือกแล้วระบบคำนวณรายการแยกใหม่ทันทีผ่าน `ClickFilter()` เหมือน Filters เดิม
-- ดู log ได้ที่ `BRTNW_loader.log` คำว่า `DISMANTLE_FILTERS`
 
 ## Own Guild Check (v0.8.3+)
 
@@ -279,9 +252,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
-- 2026-12-23: build v0.8.8 แก้ Top 2 ให้เก็บ Top 2 ต่อ trait × ชนิด gear (อาวุธ/โล่/เสื้อ/ผ้าคลุม/เท้า/ประดับ),
-  All traits ทำทุก trait, ลูกแก้วที่เก็บไม่ลบออฟอื่นที่ติดมา และไม่ให้ trait อื่นในชิ้นเดียวกันถูกตัดทิ้ง
-- 2026-12-22: build v0.8.7 แก้ Top 2: กด All traits แล้วไม่ลบ trait ที่เลือกไว้เดิม (การเปิด/ปิด All ไม่ทำลาย selection เดิม)
+- 2026-12-23: build v0.8.9 ลบฟีเจอร์ Top 2 ออกจาก Dismantle Filters ทั้งหมด
 - 2026-12-22: build v0.8.6 ขยาย Special Skills ใน Boss Presets เป็น 5 ช่อง (Weapon, Armor, Garment, Accessory 1, Accessory 2),
   ปรับ Auto planner ให้เลือกพร้อมกันทุกช่องโดยไม่ให้ StuntGroup ชนกัน, แก้ตัวกรอง group ในหน้าต่างเลือก skill ให้ครบทุกช่องที่ fix ไว้
 - 2026-12-22: build v0.8.5 แก้ Guild Gate ไม่ตามตัวละครใหม่หลัง logout/สลับตัวละคร: ผูก poll/restart timer กับ Main HUD `OnInit`
@@ -291,19 +262,6 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-22: build v0.8.3 เพิ่ม Own Guild Check: อ่านชื่อกิลของตัวละครตัวเองจาก `RoleInfoModel.playerData.guildData.guildName`
   ในเกมจริงแล้วเขียน log `OWN_GUILD name=... role=... playerId=... guildId=...` เมื่อโหลดและเมื่อเปลี่ยน
   พร้อม API `BRTNW.OwnGuildName()` และรองรับอัปเกรดจาก loader v0.8.2 (`9C658D9C...`)
-- 2026-12-22: build v0.8.2 แก้ Top 2 ให้เก็บ 2 ชิ้นต่อชนิดช่อง gear โดยคิด **คะแนนรวมจากทุก trait
-  ที่อยู่ใน Starcore ชิ้นนั้น** (รวม trait ที่ไม่ได้เลือกด้วย); เฉพาะชิ้นที่มี trait ที่เลือกจะเข้าจัดอันดับ
-  (All traits = ทุกชิ้นเข้าจัดอันดับ), ชิ้นที่เหลือมีคะแนนต่ำกว่าจึงอยู่ในรายการแยก
-  พร้อมรองรับอัปเกรดจาก loader v0.8.1 (`D08F0F81...`)
-- 2026-12-22: build v0.8.1 เพิ่มปุ่ม **All traits** ใน panel Keep Top 2:
-  เปิดโหมดเก็บ Top 2 ของทุก trait × ทุกชนิดช่อง gear อัตโนมัติ (ปุ่มบนหน้าแยกแสดง `Top 2 (All)`)
-  บันทึกเป็น `topAll`; กด trait ตัวใดตัวหนึ่งขณะอยู่ในโหมด All จะออกจากโหมด All และเลือกทุก trait ยกเว้นตัวที่กด
-  พร้อมรองรับอัปเกรดจาก loader v0.8.0 (`7FB412E9...`)
-- 2026-12-22: build v0.8.0 เพิ่มปุ่ม **Top 2** ข้างปุ่ม Filters ในหน้าแยก Starcore:
-  เปิด panel Keep Top 2 เลือก trait ได้หลายตัว เก็บ Starcore ไว้ 2 อันที่มีค่าสูงสุดต่อ trait × ชนิดช่อง gear
-  (% ใช้ค่า %, flat ใช้ตัวเลข, skill/buff ใช้ quality), ใช้ effective value ตามฤดูกาล, tie-break ด้วย quality/uuid
-  ทำงานร่วมกับ Filters เดิมแบบ union และบันทึกใน `top`; เพิ่ม `src\dismantle_filters.lua`,
-  `tools\test_dismantle_top2.py` และรองรับอัปเกรดจาก loader v0.7.2 (`D6453B00...`)
 - 2026-12-20: build v0.7.2 แก้ Auto Target List เลื่อนรายการไม่ได้:
   แยก Priority names และ Current targets เป็น ScrollRect อิสระต่อกัน รองรับล้อเมาส์และลากเลื่อน,
   แสดงครบทุกแถว (ไม่มี `+N more`), คงตำแหน่ง scroll ตอน refresh และรีเซ็ตเมื่อเปิดแผง
@@ -357,7 +315,6 @@ BOSS_PRESETS_ABSORB rpc failed ...
   (planner UI, storage field `a` เป็นตาราง plan, API `M.Absorb` / `M.AbsorbDraft` /
   `M.SetAbsorb`, `M.Plan` ส่ง `key`)
 - `src\dismantle_filters.lua` - แหล่งที่มาของฟีเจอร์ Recycle & Dismantle Filters
-  (มีปุ่ม **Top 2** / panel **Keep Top 2**, API `M.TopKeepSet()` / `M.TopKept(itemData)`)
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
@@ -369,8 +326,6 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\build_patch.py` - compile `src\boss_presets.lua` และ `src\dismantle_filters.lua`
   เป็น Lua 5.4.4 bytecode แทน proto 40 และ proto 42 ของ outer loader
   แล้วห่อ embedded Main ด้วย `src\bridge.lua`
-- `tools\test_dismantle_top2.py` - ทดสอบ logic Keep Top 2, การจัดกลุ่มตาม trait/gear slot,
-  ค่า effective %, tie-break, hook `IsMeetFilter`, ปุ่ม และ UI panel
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
@@ -385,26 +340,27 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.8)
+### Hash สำคัญของ build ปัจจุบัน (v0.8.9)
 
 - Standalone EXE SHA-256:
-  `74853A1093765C90E97E66F1522839B9CDB45881EE2E7B6A4851D1B09D0B8157`
+  `E42DA23FBC7CAFDBB3E9EE13EBA526DCFB6B542D4DEFA675558CA1A1DACD7ABC`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F`
+  `0371E87615863075487C22365B27B4479A6160840056CFCA3A127C14FA0DE4C1`
 - Boss Presets source SHA-256:
   `5D7BF0275A12654FECB6B1ED896ED14F8663DB05F502E79B0582622F71A60296`
 - Boss Presets proto 40 SHA-256:
   `5D731111DD80C562DC2DC75C5D8FA5BAED1001F87AAC7261D2C957A8F7AC31DE`
 - Dismantle Filters source SHA-256:
-  `5B9952C4D7D63264BC486913A0C95FCF98D37643E83004175EF3AA4E21CF6BA6`
+  `E1CA03BCABBA13C1B9762B8A677D3783F39EBCF609730ED3919E015951D5DDA4`
 - Dismantle Filters proto 42 SHA-256:
-  `46FD50CFF332022381B08006922C8978712BC1B7809EEC43CC59F7FBE4CD9069`
-  (size 46751)
+  `4B5786AD931AEEC26754C4A259A728D12D49B4F716B0C175E294F9628E85BF89`
+  (size 37090)
 - Bridge wrapper SHA-256:
   `851F8DFB54C2AD5FE4BDF9BF8EB2EC2050793EF7A28165DD6C16759BE2379EEF`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F` (v0.8.8)
   - `320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E` (v0.8.7)
   - `ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58` (v0.8.6)
   - `6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56` (v0.8.5)
@@ -447,7 +403,6 @@ $env:RTNW_LUA544_PYTHON = "D:\BetterRTNW-win-x64\tools\py310\python\python.exe"
 python tools\test_bridge.py
 python tools\test_target_auto.py
 python tools\test_boss_presets.py
-python tools\test_dismantle_top2.py
 python tools\build_patch.py
 python tools\verify_bundle.py
 python tools\test_runtime_wrapper.py

@@ -44,7 +44,7 @@ TARGET_IN_GAME = Path(
     r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
 )
 TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
-FEATURE_VERSION = "0.8.8"
+FEATURE_VERSION = "0.8.9"
 BOSS_PRESETS_PROTO_INDEX = 40
 BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
 BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"
@@ -90,6 +90,7 @@ LEGACY_PATCHED_BUNDLE_SHA256 = [
     "6F3BAB22707202C0AFFDE034E51FCD5B20EB8E7587373FCFA65377E5D9B1BA56",
     "ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58",
     "320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E",
+    "4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F",
 ]
 BASE_BACKUP_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
@@ -249,7 +250,7 @@ def compile_boss_presets_proto() -> bytes:
 
 
 def compile_dismantle_filters_proto() -> bytes:
-    """Compile the Dismantle Filters feature (with Keep Top 2) as a game-VM proto."""
+    """Compile the Dismantle Filters feature as a game-VM proto."""
     if not DISMANTLE_FILTERS_SOURCE.is_file():
         raise RuntimeError(f"missing Dismantle Filters source: {DISMANTLE_FILTERS_SOURCE}")
     build = ROOT / "build"
@@ -276,8 +277,8 @@ def compile_dismantle_filters_proto() -> bytes:
     child_proto = stock_chunk.main.protos[0]
     if not proto_has_string(child_proto, DISMANTLE_FILTERS_MARKER):
         raise RuntimeError("compiled Dismantle Filters closure is missing its store marker")
-    if not proto_has_string(child_proto, b"Keep Top 2"):
-        raise RuntimeError("compiled Dismantle Filters closure is missing its Keep Top 2 UI")
+    if not proto_has_string(child_proto, b"StarcoreKept"):
+        raise RuntimeError("compiled Dismantle Filters closure is missing its Starcore filter")
 
     start, end = stock_chunk.main.proto_ranges[0]
     game_chunk = luac54dump.stock_to_game_bytecode(stock)
@@ -452,7 +453,7 @@ def main() -> int:
         DISMANTLE_FILTERS_PROTO_INDEX,
         dismantle_proto,
         DISMANTLE_FILTERS_MARKER,
-        (b"Keep Top 2", b"TopKeepSet"),
+        (b"StarcoreKept",),
     )
     print(
         f"patched Dismantle Filters proto {DISMANTLE_FILTERS_PROTO_INDEX}: "

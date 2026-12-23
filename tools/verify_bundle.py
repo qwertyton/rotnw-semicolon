@@ -59,7 +59,7 @@ patched = s1["Main.lua"]
 wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
 dismantle_path = ROOT / "src" / "dismantle_filters.lua"
-assert META["featureVersion"] == "0.8.3"
+assert META["featureVersion"] == "0.8.9"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]
@@ -98,7 +98,8 @@ as_, ae = after_chunk.main.proto_ranges[replaced_dismantle]
 assert ae - as_ == int(META["dismantleFiltersProtoSize"])
 assert sha(patched[as_:ae]) == META["dismantleFiltersProtoSha256"]
 dismantle_strings = [value for value in after_chunk.main.protos[replaced_dismantle].strings() if value]
-for required in (b"BRTNW_DismantleFilters_", b"Keep Top 2", b"TopKeepSet", b"StarcoreKept"):
+for required in (b"BRTNW_DismantleFilters_", b"StarcoreKept"):
     assert any(required in value for value in dismantle_strings), required
+assert not any(b"Top 2" in value or b"TopKeep" in value for value in dismantle_strings)
 print("Dismantle Filters proto", replaced_dismantle, "validated; other top-level protos unchanged")
 print("VERIFY BUNDLE PASSED")

@@ -15,7 +15,7 @@ installed loader hash is unknown (`DF1614...` in the report).
 Gated features (in-game mod only; installer UI is not gated):
 
 - `boss_presets` (Boss Presets + Absorb Plan + Absorb-after-Boss triggering)
-- `dismantle_filters` (Dismantle Filters + Keep Top 2)
+- `dismantle_filters` (Dismantle Filters)
 - `auto_target_select` (Auto Target Select + its settings button/panel)
 
 Not gated: upstream BetterRTNW features, including Apocalypse Auto itself.

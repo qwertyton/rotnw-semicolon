@@ -8,8 +8,6 @@ BRTNW.Define("dismantle_filters", function(F)
   local k_StarCoreItemType = 130
   local k_DefaultFamilies = {3300091, 3300111, 3300121, 3300131}
   local k_Qualities = {0, 2, 3, 4, 5, 6}
-  local k_TopKeep = 2
-  local k_TopButtonX = -194
   local k_ToggleRootX, k_ToggleRootY, k_ToggleRootTightY = -180, -372, -358
   local k_StuntRowX, k_StuntRowY, k_StuntRowTightY = -184, -402.75, -417
   local k_ButtonSource = "SafeArea/RightParent/bottom/CleanUp"
@@ -32,11 +30,6 @@ BRTNW.Define("dismantle_filters", function(F)
     traits = "Keep traits",
     noTraits = "No Starcore traits in bag",
     minQuality = "Minimum quality",
-    top = "Top 2",
-    topTitle = "Keep Top 2",
-    topHelp = "Keep the 2 highest-scoring Starcore for each chosen trait and each gear slot.\nScore sums every trait part (% by its %, flat stats by their number, skill traits by quality).\nA kept Starcore keeps all of its traits.",
-    allTraits = "All traits",
-    allShort = "All",
     quality = {[0] = "Any", [2] = "Green", [3] = "Blue", [4] = "Purple", [5] = "Orange", [6] = "Gold"}
   }
 
@@ -91,26 +84,17 @@ BRTNW.Define("dismantle_filters", function(F)
     if "number" ~= type(data.apoQ) then
       data.apoQ = 0
     end
-    if "table" ~= type(data.top) then
-      data.top = {}
-    end
-    if "boolean" ~= type(data.topAll) then
-      data.topAll = false
-    end
     store = {key = key, data = data}
     return data
   end
 
   local keepers
-  local topKeepers
   function M.NewPass()
     keepers = nil
-    topKeepers = nil
   end
 
   function M.Save()
     keepers = nil
-    topKeepers = nil
     if nil == store then
       return
     end
@@ -346,126 +330,6 @@ BRTNW.Define("dismantle_filters", function(F)
     return false
   end
 
-  local function gearKey(itemData)
-    local okLibrary, library = pcall(function()
-      return SkyStarModel:GetCultivateData():GetSkyStarLibraryTableByItemID(itemData.item_id)
-    end)
-    if not okLibrary then
-      library = nil
-    end
-    local ids = {}
-    local assembly = library and library.AssemblyType
-    if "number" == type(assembly) then
-      local id = tonumber(assembly)
-      if nil ~= id then
-        ids[1] = id
-      end
-    elseif nil ~= assembly then
-      pcall(function()
-        for _, value in pairs(assembly) do
-          local id = tonumber(value)
-          if nil ~= id then
-            ids[#ids + 1] = id
-          end
-        end
-      end)
-    end
-    table.sort(ids)
-    local unique = {}
-    for _, id in ipairs(ids) do
-      if unique[#unique] ~= id then
-        unique[#unique + 1] = id
-      end
-    end
-    if #unique > 0 then
-      return table.concat(unique, ",")
-    end
-    return "item:" .. tostring(itemData.item_id or "?")
-  end
-
-  local function betterTop(a, b)
-    if a.score ~= b.score then
-      return a.score > b.score
-    end
-    if a.quality ~= b.quality then
-      return a.quality > b.quality
-    end
-    return a.uuid < b.uuid
-  end
-
-  function M.TopKeepSet()
-    if nil ~= topKeepers then
-      return topKeepers
-    end
-    local kept = {}
-    local data = M.Store()
-    local topAll = data.topAll == true
-    local selected, count = {}, 0
-    for key in pairs(data.top) do
-      if nil ~= key then
-        selected[key] = true
-        count = count + 1
-      end
-    end
-    if 0 == count and not topAll then
-      topKeepers = kept
-      return kept
-    end
-    -- Bucket per gear type and per trait: each chosen trait keeps its own
-    -- top 2 Starcore per gear type (All traits treats every trait as chosen).
-    local buckets = {}
-    for _, itemData in ipairs(BagMainModel:GetBagItems() or {}) do
-      local itemCfg = ItemConfig[itemData.item_id]
-      if nil ~= itemCfg and k_StarCoreItemType == itemCfg.ItemType and nil ~= itemData.uuid then
-        local score, quality = 0, 0
-        local matched, seen = {}, {}
-        for _, trait in ipairs(M.Traits(itemData)) do
-          score = score + (tonumber(trait.value) or 0)
-          quality = quality + (tonumber(trait.quality) or 0)
-          local key = trait.key
-          if nil ~= key and not seen[key] and (topAll or selected[key]) then
-            seen[key] = true
-            matched[#matched + 1] = key
-          end
-        end
-        if #matched > 0 then
-          local groupKey = gearKey(itemData)
-          local byTrait = buckets[groupKey]
-          if nil == byTrait then
-            byTrait = {}
-            buckets[groupKey] = byTrait
-          end
-          local candidate = {uuid = tostring(itemData.uuid), score = score, quality = quality}
-          for _, key in ipairs(matched) do
-            local list = byTrait[key]
-            if nil == list then
-              list = {}
-              byTrait[key] = list
-            end
-            list[#list + 1] = candidate
-          end
-        end
-      end
-    end
-    for _, byTrait in pairs(buckets) do
-      for _, list in pairs(byTrait) do
-        table.sort(list, betterTop)
-        for i = 1, math.min(k_TopKeep, #list) do
-          kept[list[i].uuid] = true
-        end
-      end
-    end
-    topKeepers = kept
-    return kept
-  end
-
-  function M.TopKept(itemData)
-    if nil == itemData or nil == itemData.uuid then
-      return false
-    end
-    return true == M.TopKeepSet()[tostring(itemData.uuid)]
-  end
-
   local function excludedOrFail(label, fn, itemData)
     local ok, excluded = xpcall(fn, debug.traceback, itemData)
     if not ok then
@@ -526,12 +390,10 @@ BRTNW.Define("dismantle_filters", function(F)
         end
       end
     end
-    for _, saved in ipairs({data.apo, data.top}) do
-      for key, label in pairs(saved) do
-        if nil == seen[key] then
-          seen[key] = true
-          list[#list + 1] = {key = key, label = tostring(label)}
-        end
+    for key, label in pairs(data.apo) do
+      if nil == seen[key] then
+        seen[key] = true
+        list[#list + 1] = {key = key, label = tostring(label)}
       end
     end
     table.sort(list, function(a, b)
@@ -545,18 +407,6 @@ BRTNW.Define("dismantle_filters", function(F)
     local n = 0
     if "star" == context then
       for _ in pairs(data.apo) do
-        n = n + 1
-      end
-      return n
-    end
-    if "top" == context then
-      if data.topAll then
-        for _ in ipairs(M.TraitCatalog()) do
-          n = n + 1
-        end
-        return n
-      end
-      for _ in pairs(data.top) do
         n = n + 1
       end
       return n
@@ -758,11 +608,9 @@ BRTNW.Define("dismantle_filters", function(F)
 
   local function hidePanels()
     for _, host in pairs(hosts) do
-      for _, field in ipairs({"panel", "topPanel"}) do
-        local panel = host[field]
-        if nil ~= panel and not is_nil(panel.root) then
-          panel.root:SetActive(false)
-        end
+      local panel = host.panel
+      if nil ~= panel and not is_nil(panel.root) then
+        panel.root:SetActive(false)
       end
     end
   end
@@ -776,10 +624,6 @@ BRTNW.Define("dismantle_filters", function(F)
       return k_SellGearTab == tab
     end
     return k_GearTab == tab or k_StarTab == tab
-  end
-
-  local function topButtonVisible(host)
-    return F.enabled and "decompose" == host.kind and k_StarTab == currentTab()
   end
 
   local function contextOf(host)
@@ -798,18 +642,6 @@ BRTNW.Define("dismantle_filters", function(F)
     if visible then
       local n = M.ActiveCount(contextOf(host))
       host.buttonText.text = n > 0 and (TEXT.filters .. " (" .. n .. ")") or TEXT.filters
-    end
-    if nil ~= host.topButton and not is_nil(host.topButton) then
-      local showTop = topButtonVisible(host)
-      host.topButton:SetActive(showTop)
-      if showTop then
-        if M.Store().topAll then
-          host.topButtonText.text = TEXT.top .. " (" .. TEXT.allShort .. ")"
-        else
-          local n = M.ActiveCount("top")
-          host.topButtonText.text = n > 0 and (TEXT.top .. " (" .. n .. ")") or TEXT.top
-        end
-      end
     end
   end
 
@@ -978,133 +810,6 @@ BRTNW.Define("dismantle_filters", function(F)
     return p
   end
 
-  local function buildTopPanel(host)
-    local K = host.kit
-    local p = {}
-    local root, rootRect = K.node("BRTNW_DismantleTopPanel", host.canvas.transform)
-    K.centered(rootRect, 0, 0)
-    local raycasterType = System.Type.GetType("SGEngine.UI.SGGraphicRaycaster, Assembly-CSharp")
-    if nil == raycasterType then
-      error("SGGraphicRaycaster type not found")
-    end
-    local own = K.Core.GetOrAddComponent(root, typeof(UnityEngine.Canvas))
-    own.overrideSorting = true
-    K.Core.GetOrAddComponent(root, raycasterType)
-    p.canvas = own
-    local dimGo, dimRect = K.node("Dim", root.transform)
-    K.centered(dimRect, 6000, 4000)
-    local dim = K.Core.GetOrAddComponent(dimGo, K.shapeType)
-    dim.color = C.dim
-    dim.raycastTarget = true
-    K.click(dimGo, function()
-      p.close()
-    end)
-    local frameGo, frameRect = K.node("Window", root.transform)
-    K.centered(frameRect, W, H)
-    local frame = K.Core.GetOrAddComponent(frameGo, K.shapeType)
-    frame.color = C.navy
-    frame.raycastTarget = true
-    K.click(frameGo)
-    p.root = root
-    p.chrome = K.layer(frameGo.transform)
-    local contentGo, contentRect, scroll = K.scroll(frameGo.transform, 40, 110, W - 80, H - 150)
-    p.list = K.layer(contentGo.transform)
-    p.contentRect, p.scroll = contentRect, scroll
-
-    function p.close()
-      root:SetActive(false)
-      refreshButtons()
-    end
-
-    local function changed()
-      M.Changed()
-      p.draw()
-    end
-
-    function p.draw()
-      local data = M.Store()
-      local L, R = p.chrome, p.list
-      local TA = K.TextAnchor
-      local width = W - 80
-      L:begin()
-      L:label(40, 24, W - 200, 70, TEXT.topTitle, 40, C.white)
-      L:box(W - 110, 24, 70, 70, C.row, function()
-        p.close()
-      end)
-      L:label(W - 110, 24, 70, 70, "X", 36, C.white, TA.MiddleCenter)
-      L:finish()
-      R:begin()
-      local y = 0
-      R:label(0, y, width, 120, TEXT.topHelp, 24, C.soft)
-      y = y + 136
-      local catalog = M.TraitCatalog()
-      y = chips(R, y, width, 1, {{text = TEXT.allTraits, on = data.topAll, align = TA.MiddleCenter, click = function()
-        if data.topAll then
-          data.topAll = false
-        else
-          data.topAll = true
-        end
-        changed()
-      end}})
-      y = y + 20
-      R:label(0, y, width, 50, TEXT.traits, 32, C.white)
-      y = y + 60
-      local entries = {}
-      for _, trait in ipairs(catalog) do
-        local key, label = trait.key, trait.label
-        entries[#entries + 1] = {text = label, on = data.topAll or nil ~= data.top[key], click = function()
-          if data.topAll then
-            data.topAll = false
-            data.top = {}
-            for _, other in ipairs(catalog) do
-              if other.key ~= key then
-                data.top[other.key] = other.label
-              end
-            end
-          elseif nil ~= data.top[key] then
-            data.top[key] = nil
-          else
-            data.top[key] = label
-          end
-          changed()
-        end}
-      end
-      if 0 == #entries then
-        R:label(0, y, width, 58, TEXT.noTraits, 28, C.soft)
-        y = y + 70
-      else
-        y = chips(R, y, width, 2, entries)
-      end
-      R:finish()
-      p.contentRect.sizeDelta = Vector2.New(0, y + 20)
-    end
-
-    return p
-  end
-
-  function M.OpenTopPanel(host)
-    if nil == host.topPanel then
-      host.topPanel = buildTopPanel(host)
-    end
-    local p = host.topPanel
-    M.NewPass()
-    p.root:SetActive(true)
-    p.root.transform:SetAsLastSibling()
-    local view = UIManager.GetUI(Window.BagMainView)
-    if nil ~= view then
-      p.canvas.overrideSorting = true
-      p.canvas.sortingOrder = view:GetSortingOrder() + k_ViewDepthUnit - 1
-    end
-    local size = host.canvasRect.rect
-    if size.width > 0 and size.height > 0 then
-      local scale = math.min(1, (size.width - 40) / W, (size.height - 40) / H)
-      p.root.transform:SetLocalScale(scale, scale, scale)
-    end
-    p.scroll:StopMovement()
-    p.contentRect.anchoredPosition = Vector2.New(0, 0)
-    p.draw()
-  end
-
   function M.OpenPanel(host)
     if nil == host.panel then
       host.panel = buildPanel(host)
@@ -1161,30 +866,12 @@ BRTNW.Define("dismantle_filters", function(F)
     textRect.sizeDelta = Vector2.New(160, textRect.sizeDelta.y)
     text.localizationKey = 2147483646
     text.alignment = UnityEngine.TextAnchor.MiddleCenter
-    local topGo = UnityEngine.GameObject.Instantiate(source.gameObject, title)
-    topGo.name = "BRTNW_DismantleTop2Button"
-    local topRect = topGo:GetComponent(rectType)
-    topRect.anchorMin = Vector2.New(1, 0.5)
-    topRect.anchorMax = Vector2.New(1, 0.5)
-    topRect.pivot = Vector2.New(1, 0.5)
-    topRect.sizeDelta = Vector2.New(180, 50)
-    topRect.anchoredPosition = Vector2.New(k_TopButtonX, 0)
-    local topText = topGo:GetComponentInChildren(textType)
-    local topTextRect = topText:GetComponent(rectType)
-    topTextRect.sizeDelta = Vector2.New(160, topTextRect.sizeDelta.y)
-    topText.localizationKey = 2147483646
-    topText.alignment = UnityEngine.TextAnchor.MiddleCenter
     host = {kind = kind, component = component, canvas = canvas, canvasRect = canvas:GetComponent(rectType),
-      button = go, buttonText = text, topButton = topGo, topButtonText = topText}
+      button = go, buttonText = text}
     host.kit = kit(component, text.font, canvas.gameObject.layer)
     component:AddButtonListener(go:GetComponent(buttonType), function()
       if F.enabled then
         safe("open", M.OpenPanel, host)
-      end
-    end)
-    component:AddButtonListener(topGo:GetComponent(buttonType), function()
-      if F.enabled and topButtonVisible(host) then
-        safe("open top", M.OpenTopPanel, host)
       end
     end)
     hosts[kind] = host
@@ -1417,7 +1104,7 @@ BRTNW.Define("dismantle_filters", function(F)
 
   F:OnModule("MainGame/UI/Module/ItemDecompose/View/DecomposeSkyStarFilterUI", function(FilterUI)
     F:After(FilterUI, "IsMeetFilter", function(results, self, item)
-      if results[1] and (excludedOrFail("IsMeetFilter", M.StarcoreKept, item) or excludedOrFail("IsMeetFilter", M.TopKept, item)) then
+      if results[1] and excludedOrFail("IsMeetFilter", M.StarcoreKept, item) then
         results[1] = false
       end
     end)
@@ -1429,12 +1116,10 @@ BRTNW.Define("dismantle_filters", function(F)
     end, {always = true})
     F:After(View, "SetSortingOrder", function(results, self)
       for _, host in pairs(hosts) do
-        for _, field in ipairs({"panel", "topPanel"}) do
-          local panel = host[field]
-          if nil ~= panel and not is_nil(panel.root) then
-            panel.canvas.overrideSorting = true
-            panel.canvas.sortingOrder = self:GetSortingOrder() + k_ViewDepthUnit - 1
-          end
+        local panel = host.panel
+        if nil ~= panel and not is_nil(panel.root) then
+          panel.canvas.overrideSorting = true
+          panel.canvas.sortingOrder = self:GetSortingOrder() + k_ViewDepthUnit - 1
         end
       end
     end, {always = true})
