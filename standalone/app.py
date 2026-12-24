@@ -25,7 +25,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-APP_VERSION = "0.9.0"
+APP_VERSION = "0.9.1"
 APP_TITLE = "rotnw-semicolon"
 BUNDLE_FILENAME = "BRTNW_Main.bundle"
 BASE_BACKUP_FILENAME = "base-BRTNW_Main.bundle"
@@ -93,6 +93,7 @@ def load_meta() -> dict:
     meta["baseBundleSha256"] = str(meta["baseBundleSha256"]).upper()
     meta["patchedBundleSha256"] = str(meta["patchedBundleSha256"]).upper()
     meta["legacyPatchedBundleSha256"] = [str(x).upper() for x in meta.get("legacyPatchedBundleSha256", [])]
+    meta["legacyBaseBundleSha256"] = [str(x).upper() for x in meta.get("legacyBaseBundleSha256", [])]
     return meta
 
 
@@ -291,11 +292,17 @@ def game_root_for(meta: dict, override: str | None) -> Path:
 # ---------------------------------------------------------------------------
 
 
+def base_bundle_hashes(meta: dict) -> set[str]:
+    hashes = {str(meta["baseBundleSha256"]).upper()}
+    hashes.update(str(x).upper() for x in meta.get("legacyBaseBundleSha256", []))
+    return hashes
+
+
 def classify_digest(digest: str, meta: dict) -> str:
     digest = digest.upper()
     if digest == meta["patchedBundleSha256"]:
         return "patched"
-    if digest == meta["baseBundleSha256"]:
+    if digest in base_bundle_hashes(meta):
         return "base"
     if digest in meta["legacyPatchedBundleSha256"]:
         return "legacy"
@@ -316,7 +323,7 @@ def verify_backup_file(path: Path, meta: dict) -> bool:
     if not path.is_file():
         return False
     try:
-        return sha256_file(path) == meta["baseBundleSha256"]
+        return sha256_file(path) in base_bundle_hashes(meta)
     except OSError:
         return False
 
@@ -329,13 +336,13 @@ def find_valid_base_backup(meta: dict) -> Path | None:
 
 
 def ensure_base_backup(meta: dict, target: Path, target_digest: str) -> Path:
-    expected = meta["baseBundleSha256"]
+    allowed = base_bundle_hashes(meta)
     destination = base_backup_file()
     existing = find_valid_base_backup(meta)
     if existing is not None:
         if existing.resolve() != destination.resolve():
             data = existing.read_bytes()
-            if sha256_bytes(data) != expected:
+            if sha256_bytes(data).upper() not in allowed:
                 raise AppError("Original loader backup is corrupted and cannot be copied.")
             write_atomic(destination, data)
             if not verify_backup_file(destination, meta):
@@ -343,10 +350,10 @@ def ensure_base_backup(meta: dict, target: Path, target_digest: str) -> Path:
             print(f"Using existing backup from: {existing}")
             print(f"Copied backup to: {destination}")
         return destination
-    if target_digest == expected:
+    if target_digest.upper() in allowed:
         data = target.read_bytes()
-        if sha256_bytes(data) != expected:
-            raise AppError("Original loader data does not match the expected SHA-256.")
+        if sha256_bytes(data).upper() not in allowed:
+            raise AppError("Original loader data does not match a known base SHA-256.")
         write_atomic(destination, data)
         if not verify_backup_file(destination, meta):
             raise AppError("Original loader backup verification failed after creation.")
@@ -375,7 +382,7 @@ def restore_backup_for(meta: dict, installed_digest: str) -> dict:
                 "label": "previous loader backup"}
     backup = find_valid_base_backup(meta)
     return {"kind": "base", "path": backup,
-            "sha256": meta["baseBundleSha256"].upper() if backup is not None else None,
+            "sha256": sha256_file(backup).upper() if backup is not None else None,
             "label": "original BetterRTNW loader backup"}
 
 

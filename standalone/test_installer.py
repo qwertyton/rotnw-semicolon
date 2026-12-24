@@ -65,8 +65,16 @@ def main() -> int:
     patched_hash = meta["patchedBundleSha256"].upper()
     rel = Path(meta["targetRelativePath"])
     real_local = Path(os.environ["LOCALAPPDATA"])
-    source_backup = real_local / "BetterRTNW" / "absorb-after-boss-preset" / "base-BRTNW_Main.bundle"
-    assert sha256_file(source_backup) == base_hash, "original loader backup missing or invalid"
+    source_backup = None
+    for candidate in (
+        real_local / "BRTNW-Absorb-After-Boss" / "base-BRTNW_Main.bundle",
+        real_local / "BRTNW-Absorb-After-Boss" / f"foreign-BRTNW_Main-{base_hash}.bundle",
+        real_local / "BetterRTNW" / "absorb-after-boss-preset" / "base-BRTNW_Main.bundle",
+    ):
+        if candidate.is_file() and sha256_file(candidate) == base_hash:
+            source_backup = candidate
+            break
+    assert source_backup is not None, "original loader backup missing or invalid"
 
     work = Path(tempfile.mkdtemp(prefix="brtnw-installer-test-", dir=r"C:\Users\thana\AppData\Local\Temp\opencode"))
     fake_local = work / "localappdata"
@@ -99,7 +107,7 @@ def main() -> int:
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--install")
         assert rc == 0 and sha256_file(target6) == patched_hash
-        assert "v0.9.0" in out
+        assert "v0.9.1" in out
         print("PASS install idempotent")
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--verify")
@@ -192,7 +200,7 @@ def main() -> int:
 
         # 6. Version and online update check against a local mock GitHub release API.
         rc, out, err = run(exe, env, "--version")
-        assert rc == 0 and "0.9.0" in out, (rc, out, err)
+        assert rc == 0 and "0.9.1" in out, (rc, out, err)
 
         fake_exe = b"MZ" + b"fake-exe-payload" * 20
         fake_sha = hashlib.sha256(fake_exe).hexdigest().upper()

@@ -44,16 +44,18 @@ TARGET_IN_GAME = Path(
     r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
 )
 TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
-FEATURE_VERSION = "0.9.0"
-BOSS_PRESETS_PROTO_INDEX = 40
+FEATURE_VERSION = "0.9.1"
 BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
 BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"
-DISMANTLE_FILTERS_PROTO_INDEX = 42
 DISMANTLE_FILTERS_SOURCE = ROOT / "src" / "dismantle_filters.lua"
 DISMANTLE_FILTERS_MARKER = b"BRTNW_DismantleFilters_"
 
-# BetterRTNW v0.1.37 SEA loader that this patch is built against.
-KNOWN_BASE_BUNDLE_SHA256 = "BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F"
+# BetterRTNW v0.1.7 loader (current base).
+KNOWN_BASE_BUNDLE_SHA256 = "BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5"
+# Earlier BetterRTNW loader that may still be installed or backed up.
+LEGACY_BASE_BUNDLE_SHA256 = [
+    "BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F",
+]
 # Earlier patched bundles produced by this project that may still be installed.
 LEGACY_PATCHED_BUNDLE_SHA256 = [
     "5296D8F3BD15CF67F4D0C6FF08A6AB999386EA211B44A5AE690B863BE034A034",
@@ -92,11 +94,15 @@ LEGACY_PATCHED_BUNDLE_SHA256 = [
     "320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E",
     "4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F",
     "0371E87615863075487C22365B27B4479A6160840056CFCA3A127C14FA0DE4C1",
+    "330898925532A76DEC4848952707CCC611C3AA2ACAB8554085A7DFF51F22909A",
 ]
 BASE_BACKUP_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
     / "BRTNW-Absorb-After-Boss"
     / "base-BRTNW_Main.bundle",
+    Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
+    / "BRTNW-Absorb-After-Boss"
+    / f"foreign-BRTNW_Main-{KNOWN_BASE_BUNDLE_SHA256}.bundle",
     Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
     / "BetterRTNW"
     / "absorb-after-boss-preset"
@@ -118,6 +124,8 @@ def resolve_base_bundle(arg: str | None) -> Path:
             return candidate
     if DEFAULT_BUNDLE.exists():
         digest = sha256(DEFAULT_BUNDLE.read_bytes())
+        if digest in (KNOWN_BASE_BUNDLE_SHA256, *LEGACY_BASE_BUNDLE_SHA256):
+            return DEFAULT_BUNDLE
         raise RuntimeError(
             f"the installed loader hash is {digest}, not the known original base bundle. "
             "Refusing to wrap a loader that may already be patched. Restore the base backup "
@@ -289,6 +297,20 @@ def compile_dismantle_filters_proto() -> bytes:
     return proto
 
 
+def find_outer_proto_index(outer: bytes, marker: bytes) -> int:
+    chunk = luac54dump.parse(outer)
+    found = [
+        index
+        for index, proto in enumerate(chunk.main.protos)
+        if proto_has_string(proto, marker)
+    ]
+    if len(found) != 1:
+        raise RuntimeError(
+            f"expected one outer loader proto with marker {marker!r}, found {len(found)}"
+        )
+    return found[0]
+
+
 def replace_outer_proto(
     outer: bytes,
     proto_index: int,
@@ -391,7 +413,8 @@ def patch_serialized(serialized: bytes, new_script: bytes) -> bytes:
     pos = 4 + name_len
     script_len = int.from_bytes(raw[pos:pos + 4], "little")
     old_script = raw[pos + 4:pos + 4 + script_len]
-    if raw[pos + 4 + script_len:] != b"":
+    trailing = raw[pos + 4 + script_len:]
+    if trailing.strip(b"\0"):
         raise RuntimeError("unexpected trailing TextAsset fields")
     new_raw = raw[:pos] + len(new_script).to_bytes(4, "little") + new_script
     # Unity aligns TextAsset object data to four bytes. Without this, the
@@ -435,29 +458,31 @@ def main() -> int:
     print(f"found embedded Main.lua at {pos_main}, length {length}")
     print(f"outer loader bytes: {len(outer)}")
 
+    boss_proto_index = find_outer_proto_index(outer, BOSS_PRESETS_MARKER)
+    dismantle_proto_index = find_outer_proto_index(outer, DISMANTLE_FILTERS_MARKER)
     boss_proto = compile_boss_presets_proto()
     feature_outer = replace_outer_proto(
         outer,
-        BOSS_PRESETS_PROTO_INDEX,
+        boss_proto_index,
         boss_proto,
         BOSS_PRESETS_MARKER,
         (b"Absorb Plan",),
     )
     print(
-        f"patched Boss Presets proto {BOSS_PRESETS_PROTO_INDEX}: "
+        f"patched Boss Presets proto {boss_proto_index}: "
         f"{len(boss_proto)} bytes, outer now {len(feature_outer)} bytes"
     )
 
     dismantle_proto = compile_dismantle_filters_proto()
     feature_outer = replace_outer_proto(
         feature_outer,
-        DISMANTLE_FILTERS_PROTO_INDEX,
+        dismantle_proto_index,
         dismantle_proto,
         DISMANTLE_FILTERS_MARKER,
         (b"StarcoreKept",),
     )
     print(
-        f"patched Dismantle Filters proto {DISMANTLE_FILTERS_PROTO_INDEX}: "
+        f"patched Dismantle Filters proto {dismantle_proto_index}: "
         f"{len(dismantle_proto)} bytes, outer now {len(feature_outer)} bytes"
     )
 
@@ -486,14 +511,15 @@ def main() -> int:
         "targetRelativePath": str(TARGET_IN_GAME),
         "baseBundleSha256": sha256(base_bundle_path.read_bytes()),
         "baseBundleSize": base_bundle_path.stat().st_size,
+        "legacyBaseBundleSha256": LEGACY_BASE_BUNDLE_SHA256,
         "legacyPatchedBundleSha256": LEGACY_PATCHED_BUNDLE_SHA256,
         "baseOuterSha256": sha256(outer),
         "originalMainSha256": sha256(original_main),
-        "bossPresetsProtoIndex": BOSS_PRESETS_PROTO_INDEX,
+        "bossPresetsProtoIndex": boss_proto_index,
         "bossPresetsSourceSha256": sha256(BOSS_PRESETS_SOURCE.read_bytes()),
         "bossPresetsProtoSha256": sha256(boss_proto),
         "bossPresetsProtoSize": len(boss_proto),
-        "dismantleFiltersProtoIndex": DISMANTLE_FILTERS_PROTO_INDEX,
+        "dismantleFiltersProtoIndex": dismantle_proto_index,
         "dismantleFiltersSourceSha256": sha256(DISMANTLE_FILTERS_SOURCE.read_bytes()),
         "dismantleFiltersProtoSha256": sha256(dismantle_proto),
         "dismantleFiltersProtoSize": len(dismantle_proto),

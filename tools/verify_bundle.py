@@ -1,5 +1,6 @@
 ﻿import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +12,6 @@ from lupa import lua54
 import luac54dump
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE_BACKUP = Path(r"C:\Users\thana\AppData\Local\BetterRTNW\absorb-after-boss-preset\base-BRTNW_Main.bundle")
 OUT_PATH = ROOT / "dist" / "BRTNW_Main.bundle"
 WRAPPER = ROOT / "build" / "wrapper.luac"
 META = json.loads((ROOT / "dist" / "patch.json").read_text(encoding="utf-8"))
@@ -19,6 +19,23 @@ META = json.loads((ROOT / "dist" / "patch.json").read_text(encoding="utf-8"))
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest().upper()
+
+
+def find_base_bundle() -> Path:
+    local = Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
+    expected = META["baseBundleSha256"].upper()
+    candidates = [
+        local / "BRTNW-Absorb-After-Boss" / "base-BRTNW_Main.bundle",
+        local / "BRTNW-Absorb-After-Boss" / f"foreign-BRTNW_Main-{expected}.bundle",
+        local / "BetterRTNW" / "absorb-after-boss-preset" / "base-BRTNW_Main.bundle",
+    ]
+    for candidate in candidates:
+        if candidate.is_file() and sha(candidate.read_bytes()) == expected:
+            return candidate
+    raise RuntimeError(f"missing base bundle matching {expected} in {candidates}")
+
+
+BASE_BACKUP = find_base_bundle()
 
 
 b0 = read_bundle(BASE_BACKUP)
@@ -59,7 +76,7 @@ patched = s1["Main.lua"]
 wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
 dismantle_path = ROOT / "src" / "dismantle_filters.lua"
-assert META["featureVersion"] == "0.9.0"
+assert META["featureVersion"] == "0.9.1"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]

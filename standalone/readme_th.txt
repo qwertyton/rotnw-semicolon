@@ -58,6 +58,9 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
   ตอนยืนยันผล move, final audit หลังจบทุกช่อง (log `verify slot=...`, `verify=ok` หรือ
   `verify=mismatch` และลองซ้ำ 1 รอบถ้ามี move ค้าง), เรียง Weapon (5) กับ Off-Hand (6/6a)
   ให้อาวุธสีคุณภาพสูงกว่า (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ทำก่อน
+- v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
+  และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
+  ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
 
 --------------------------------------------------------------------
 วิธีใช้
