@@ -316,6 +316,8 @@ do
   assert_equal(env.slots[4].caseID, 100, "active scheme must stay")
   assert_true(includes(env.logs, "BOSS_PRESETS_ABSORB start scheme=100"), "start log")
   assert_true(includes(env.logs, "BOSS_PRESETS_ABSORB done scheme=100 moves=1"), "finish log")
+  assert_true(includes(env.logs, "BOSS_PRESETS_ABSORB verify slot=4 ok=1"), "verify log")
+  assert_true(includes(env.logs, "verify=ok"), "verify ok log")
   assert_true(includes(env.requireCalls, "MainGame/UI/Module/SkyStar/Model/SkyStarHelper"), "SkyStarHelper must be loaded")
   assert_true(includes(env.requireCalls, "MainGame/UI/Module/SkyStar/Controller/SkyStarController"), "SkyStarController must be loaded")
   assert_true(includes(env.requireCalls, "MainGame/UI/Module/BagMain/Model/BagMainModel"), "BagMainModel must be loaded")
@@ -444,7 +446,9 @@ do
   assert_equal(env.rpcCalls, 3, "initial send plus two retries")
   assert_true(includes(env.logs, "retry slot=4 attempt=1 timeout"))
   assert_true(includes(env.logs, "move failed slot=4 timeout pos=1"))
-  assert_true(includes(env.logs, "done scheme=100 moves=3 failed=1"))
+  assert_true(includes(env.logs, "done scheme=100 moves=3 failed=1"), "done log")
+  assert_true(includes(env.logs, "BOSS_PRESETS_ABSORB verify slot=4 ok=0"), "verify mismatch slot log")
+  assert_true(includes(env.logs, "verify=mismatch slots=4"), "verify mismatch summary")
   assert_equal(env.timersHead, env.timersAdded + 1, "timer queue must be empty after timeout")
 end
 
@@ -739,6 +743,39 @@ do
   env:drain()
   assert_equal(env.rpcCalls, 1, "later live model allows transfer")
   assert_true(includes(env.logs, "GUILD_GATE allowed=1 guild=HorizOn"), "allowed after model load")
+end
+
+-- 25. Higher-quality weapon is processed before lower-quality weapon (red first).
+do
+  local env = makeEnv({
+    currentEditSlotId = 5,
+    slots = {
+      [5] = {caseID = 100, equipUUID = "eq5"},
+      [6] = {caseID = 100, equipUUID = "eq6"},
+    },
+  })
+  env.ItemConfig = {w5 = {Quality = 5}, w6 = {Quality = 6}}
+  env:addGear(5, {attrEntry(1, 1, 1)})
+  env:addGear(6, {attrEntry(1, 1, 1)})
+  local baseGetSlotItem = env.BagMainModel.GetSlotItem
+  local itemIds = {[5] = "w5", [6] = "w6"}
+  env.BagMainModel.GetSlotItem = function(self, slotId)
+    local item = baseGetSlotItem(self, slotId)
+    if item and itemIds[slotId] then
+      return {item_id = itemIds[slotId], GetSkyStarInfo = function() return item:GetSkyStarInfo() end}
+    end
+    return item
+  end
+  env:addPlan(5, 100, {"a201"})
+  env:addPlan(6, 100, {"a201"})
+  env:addMove(5, makeMove("u5", 1, 1, true, attrEntry(10, 201, 100)))
+  env:addMove(6, makeMove("u6", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply()
+  assert_equal(env.rpcs[1].slotId, 6, "red/higher quality weapon must be processed first")
+  assert_equal(env.rpcs[2].slotId, 5, "lower quality weapon processed second")
+  assert_true(includes(env.logs, "weapon priority order=4,6,5,7,8,9,10"), "weapon order log")
+  assert_true(includes(env.logs, "quality5=5 quality6=6 swapped=1"), "weapon quality log")
 end
 
 return "ALL TESTS PASSED"

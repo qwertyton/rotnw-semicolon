@@ -33,7 +33,12 @@ local function install()
   end
   boss.__BRTNW_ABSORB_AFTER_BOSS_V4 = true
 
-  local k_StartDelayMs = 200
+  -- Give the game time to settle models touched by Boss Presets Apply before
+  -- Absorb starts. Special Skill swap can touch Armor (slot 4), which is the
+  -- first slot Absorb processes, so a short delay avoids reading stale data.
+  local k_AuditDelayMs = 400
+  local k_AuditRetries = 1
+  local k_StartDelayMs = 800
   local k_PollMs = 200
   local k_ReplyTimeout = 10000
   local k_EditRetries = 20
@@ -137,6 +142,51 @@ local function install()
       end
     end
     return list
+  end
+
+  local function slotGearQuality(slotId)
+    if BagMainModel == nil or type(BagMainModel.GetSlotItem) ~= "function" then
+      return 0
+    end
+    local ok, item = pcall(BagMainModel.GetSlotItem, BagMainModel, slotId)
+    if not ok or item == nil then
+      return 0
+    end
+    local configs = rawget(_G, "ItemConfig")
+    local config = type(configs) == "table" and item.item_id and configs[item.item_id] or nil
+    local quality = config and tonumber(config.Quality)
+    if nil == quality then
+      quality = tonumber(item.quality)
+    end
+    return quality or 0
+  end
+
+  -- Weapon (slot 5) and Off-Hand (slot 6 / 6a) share the same Starcore
+  -- candidate pool. Process the higher-quality weapon first so the better
+  -- quality/red weapon keeps the best traits; ties keep the game's order.
+  local function prioritizeWeaponSlots(slots)
+    local index5, index6
+    for index, slotId in ipairs(slots) do
+      if 5 == slotId then
+        index5 = index
+      elseif 6 == slotId then
+        index6 = index
+      end
+    end
+    if nil == index5 or nil == index6 then
+      return slots, nil
+    end
+    local quality5 = slotGearQuality(5)
+    local quality6 = slotGearQuality(6)
+    local swapped = false
+    if quality6 > quality5 and index5 < index6 then
+      slots[index5], slots[index6] = slots[index6], slots[index5]
+      swapped = true
+    elseif quality5 > quality6 and index6 < index5 then
+      slots[index5], slots[index6] = slots[index6], slots[index5]
+      swapped = true
+    end
+    return slots, {quality5 = quality5, quality6 = quality6, swapped = swapped}
   end
 
   local function slotData(slotId)
@@ -294,6 +344,17 @@ local function install()
       if (r.skipped or 0) > 0 then
         extra = extra .. " skipped=" .. tostring(r.skipped)
       end
+      local counts = r.slotCounts or {}
+      local parts = {}
+      for _, slotId in ipairs(r.slots or {}) do
+        local count = counts[slotId] or 0
+        if count > 0 then
+          parts[#parts + 1] = tostring(slotId) .. ":" .. tostring(count)
+        end
+      end
+      if #parts > 0 then
+        extra = extra .. " slots=" .. table.concat(parts, ",")
+      end
     end
     if nil ~= detail and "" ~= tostring(detail) then
       extra = extra .. " " .. tostring(detail)
@@ -307,11 +368,95 @@ local function install()
   end
 
   local function advanceSlot(r)
+    local current = r.slots and r.slots[r.index]
+    if nil ~= current and (r.slotMoves or 0) > 0 then
+      r.slotCounts = r.slotCounts or {}
+      r.slotCounts[current] = (r.slotCounts[current] or 0) + r.slotMoves
+    end
     r.index = r.index + 1
     r.slotMoves = 0
     r.editRetries = 0
     r.moveRetries = 0
     r.pendingMove = nil
+  end
+
+  local function resolveSlotPlan(r, slotId)
+    local slotKey, list, planSettings
+    if nil ~= r.plan then
+      local okKey, value = pcall(auto.SlotKey, slotId)
+      if not okKey or nil == value then
+        return nil, nil, nil, "slot key unavailable"
+      end
+      slotKey = tostring(value)
+      local custom = r.plan.p[slotKey]
+      if (type(custom) ~= "table" or #custom == 0) and 6 == slotId then
+        local alternate = ("6a" == slotKey) and "6" or "6a"
+        if type(r.plan.p[alternate]) == "table" and #r.plan.p[alternate] > 0 then
+          slotKey = alternate
+          custom = r.plan.p[alternate]
+        end
+      end
+      if type(custom) == "table" and #custom > 0 then
+        list = custom
+        planSettings = r.plan.settings
+      else
+        -- Slot has no custom list: fall back to Apocalypse Auto's own plan
+        -- for the active scheme instead of silently leaving it unchanged.
+        list, slotKey = plannedFor(slotId, r.schemeId)
+      end
+    else
+      list, slotKey = plannedFor(slotId, r.schemeId)
+    end
+    if nil == list then
+      return nil, nil, slotKey, "no plan"
+    end
+    local settings = planSettings
+    if nil == settings then
+      local okSettings, value = pcall(auto.Settings)
+      if not okSettings or nil == value then
+        return nil, nil, slotKey, "settings unavailable"
+      end
+      settings = value
+    end
+    return list, settings, slotKey, nil
+  end
+
+  local function plannedKeysOf(list)
+    local keys, seen = {}, {}
+    if type(auto.Levels) == "function" then
+      local ok, entries = pcall(auto.Levels, list)
+      if ok and type(entries) == "table" then
+        for _, entry in ipairs(entries) do
+          local key = entry and entry.key
+          if nil ~= key and not seen[key] then
+            seen[key] = true
+            keys[#keys + 1] = tostring(key)
+          end
+        end
+      end
+    end
+    if #keys == 0 then
+      for _, item in ipairs(list or {}) do
+        local key = tostring(item):gsub("^=", "")
+        if "" ~= key and not seen[key] then
+          seen[key] = true
+          keys[#keys + 1] = key
+        end
+      end
+    end
+    return keys
+  end
+
+  local function ownedKeysOf(state)
+    local keys, seen = {}, {}
+    for _, inst in ipairs((state and state.owned) or {}) do
+      local key = inst and inst.key
+      if nil ~= key and not seen[key] then
+        seen[key] = true
+        keys[#keys + 1] = tostring(key)
+      end
+    end
+    return keys, seen
   end
 
   local function sameMove(a, b)
@@ -377,6 +522,9 @@ local function install()
 
   local function entryMatches(entry, target)
     if entry.shadow_type ~= target.shadow_type then
+      return false
+    end
+    if not sameValue(entry.level, target.level) then
       return false
     end
     if 1 == target.shadow_type then
@@ -447,6 +595,7 @@ local function install()
 
   local stepSlot
   local pollMove
+  local audit
 
   local function retryLater(r)
     if not schedule(0, function()
@@ -650,7 +799,16 @@ local function install()
     end
     local slotId = r.slots[r.index]
     if nil == slotId then
-      finish("done")
+      if r.auditing then
+        return
+      end
+      r.auditing = true
+      if not schedule(k_AuditDelayMs, function()
+        audit(r)
+      end) then
+        r.auditing = false
+        finish("done", "verify=skipped timer unavailable")
+      end
       return
     end
     if (r.slotMoves or 0) >= k_MovesPerSlot then
@@ -661,50 +819,19 @@ local function install()
       skipSlot(r, slotId, "scheme mismatch")
       return
     end
-    local slotKey, list, planSettings
-    if nil ~= r.plan then
-      local okKey, value = pcall(auto.SlotKey, slotId)
-      if not okKey or nil == value then
-        skipSlot(r, slotId, "slot key unavailable")
-        return
-      end
-      slotKey = tostring(value)
-      local custom = r.plan.p[slotKey]
-      if (type(custom) ~= "table" or #custom == 0) and 6 == slotId then
-        local alternate = ("6a" == slotKey) and "6" or "6a"
-        if type(r.plan.p[alternate]) == "table" and #r.plan.p[alternate] > 0 then
-          slotKey = alternate
-          custom = r.plan.p[alternate]
-        end
-      end
-      if type(custom) == "table" and #custom > 0 then
-        list = custom
-        planSettings = r.plan.settings
-      else
-        -- Slot has no custom list: fall back to Apocalypse Auto's own plan
-        -- for the active scheme instead of silently leaving it unchanged.
-        list, slotKey = plannedFor(slotId, r.schemeId)
-      end
-    else
-      list, slotKey = plannedFor(slotId, r.schemeId)
-    end
+    local list, settings, slotKey, planErr = resolveSlotPlan(r, slotId)
     if nil == list then
-      skipSlot(r, slotId, "no plan")
+      if "settings unavailable" == planErr then
+        finish("stopped", "settings unavailable")
+      else
+        skipSlot(r, slotId, planErr or "no plan")
+      end
       return
     end
     local okState, state = pcall(auto.State, slotId)
     if not okState or nil == state then
       skipSlot(r, slotId, "state unavailable")
       return
-    end
-    local settings = planSettings
-    if nil == settings then
-      local okSettings, value = pcall(auto.Settings)
-      if not okSettings or nil == value then
-        finish("stopped", "settings unavailable")
-        return
-      end
-      settings = value
     end
     local okMove, move = pcall(auto.NextMove, state, list, settings)
     if not okMove then
@@ -735,6 +862,85 @@ local function install()
       return
     end
     sendPrepared(r, slotId, move)
+  end
+
+  -- Final audit: wait for the game model to settle, then verify every slot
+  -- against the same plan/settings used while transferring. Any remaining
+  -- NextMove is real pending work; listed keys not currently worn are logged
+  -- separately as "missing" because tie/capacity lists may intentionally
+  -- keep only the best subset of the configured traits.
+  audit = function(r)
+    if runner ~= r or r.pending ~= nil then
+      return
+    end
+    local pendingSlots = {}
+    for _, slotId in ipairs(r.slots or {}) do
+      if caseOf(slotId) ~= r.schemeId then
+        log("BOSS_PRESETS_ABSORB verify slot=" .. tostring(slotId) .. " ok=0 skipped=scheme_mismatch")
+      else
+        local list, settings, slotKey, planErr = resolveSlotPlan(r, slotId)
+        if nil == list then
+          log("BOSS_PRESETS_ABSORB verify slot=" .. tostring(slotId) .. " ok=0 skipped=" .. tostring(planErr or "no plan"))
+        else
+          local okState, state = pcall(auto.State, slotId)
+          if not okState or nil == state then
+            pendingSlots[#pendingSlots + 1] = slotId
+            log("BOSS_PRESETS_ABSORB verify slot=" .. tostring(slotId)
+              .. " ok=0 key=" .. tostring(slotKey) .. " error=state unavailable")
+          else
+            local okMove, move = pcall(auto.NextMove, state, list, settings)
+            local ownedKeys, ownedSet = ownedKeysOf(state)
+            local desiredKeys = plannedKeysOf(list)
+            local missing = {}
+            for _, key in ipairs(desiredKeys) do
+              if not ownedSet[key] then
+                missing[#missing + 1] = key
+              end
+            end
+            local pending = (not okMove)
+              or (nil ~= move and nil ~= move.new and nil ~= move.new.uuid)
+            if pending then
+              pendingSlots[#pendingSlots + 1] = slotId
+            end
+            local line = "BOSS_PRESETS_ABSORB verify slot=" .. tostring(slotId)
+              .. " ok=" .. (pending and "0" or "1")
+              .. " key=" .. tostring(slotKey)
+              .. " keys=" .. (#ownedKeys > 0 and table.concat(ownedKeys, ",") or "-")
+            if #missing > 0 then
+              line = line .. " missing=" .. table.concat(missing, ",")
+            end
+            if not okMove then
+              line = line .. " error=" .. tostring(move):gsub("%s+", " ")
+            elseif pending then
+              line = line .. " pending=pos" .. tostring(move.pos)
+                .. " new=" .. tostring(move.new and move.new.key or "?")
+            end
+            log(line)
+          end
+        end
+      end
+    end
+    if #pendingSlots > 0 then
+      if (r.auditPass or 0) < k_AuditRetries and (r.failed or 0) == 0 then
+        r.auditPass = (r.auditPass or 0) + 1
+        log("BOSS_PRESETS_ABSORB verify retry pass=" .. tostring(r.auditPass)
+          .. " slots=" .. table.concat(pendingSlots, ","))
+        r.auditing = false
+        r.index = 1
+        r.slotMoves = 0
+        r.editRetries = 0
+        r.moveRetries = 0
+        r.pendingMove = nil
+        r.pending = nil
+        retryLater(r)
+        return
+      end
+      r.auditing = false
+      finish("done", "verify=mismatch slots=" .. table.concat(pendingSlots, ","))
+      return
+    end
+    r.auditing = false
+    finish("done", "verify=ok")
   end
 
   -- Guild gate: only characters whose guild name is exactly "HorizOn" may use
@@ -928,7 +1134,13 @@ local function install()
       log("BOSS_PRESETS_ABSORB skipped: no active scheme")
       return
     end
-    local slots = slotOrder()
+    local slots, weaponInfo = prioritizeWeaponSlots(slotOrder())
+    if nil ~= weaponInfo then
+      log("BOSS_PRESETS_ABSORB weapon priority order=" .. table.concat(slots, ",")
+        .. " quality5=" .. tostring(weaponInfo.quality5)
+        .. " quality6=" .. tostring(weaponInfo.quality6)
+        .. " swapped=" .. (weaponInfo.swapped and "1" or "0"))
+    end
     if nil == plan then
       local hasPlan = false
       for _, slotId in ipairs(slots) do
@@ -950,13 +1162,17 @@ local function install()
       slots = slots,
       index = 1,
       slotMoves = 0,
+      slotCounts = {},
+      auditPass = 0,
       moveRetries = 0,
       failed = 0,
       skipped = 0,
       sent = 0,
     }
     runner = r
-    log("BOSS_PRESETS_ABSORB start scheme=" .. tostring(schemeId) .. (r.configured and " configured=1" or " configured=0"))
+    log("BOSS_PRESETS_ABSORB start scheme=" .. tostring(schemeId)
+      .. (r.configured and " configured=1" or " configured=0")
+      .. " key=" .. tostring(key))
     if not schedule(0, function()
       if runner == r then
         stepSlot(r)

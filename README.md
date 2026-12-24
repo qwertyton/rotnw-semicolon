@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.8.9)
+# rotnw-semicolon (v0.9.0)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -116,14 +116,21 @@
 - **ไม่ต้องเปิดหน้า Apocalypse Absorb ค้างไว้** และไม่ต้องเปิดหน้านั้นก่อนกด Apply
   ตัว bridge จะ `require` โมดูล `SkyStarHelper`, `SkyStarModel`,
   `SkyStarController`, `BagMainModel` ผ่าน loader hook ให้เองถ้ายังไม่ถูกโหลด
+- **Weapon (5) กับ Off-Hand (6/6a) ใช้ pool Starcore เดียวกัน:** ระบบจะเรียงชิ้นที่มีคุณภาพสีสูงกว่า
+  (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ให้ทำก่อน เพื่อให้อาวุธสีแดงได้ trait ที่ดีที่สุดก่อน
+  ถ้าไม่มีสีแดงจะไล่ตามสีถัดไป และถ้าสีเท่ากันจะคงลำดับเดิมของเกม
+  (ดู log `BOSS_PRESETS_ABSORB weapon priority order=... quality5=... quality6=...`)
 - ต้องเปิดฟีเจอร์ **`apocalypse_auto_transfer`** ไว้ใน BetterRTNW
 - ไม่มีการถามยืนยันทีละรายการ และไม่เปลี่ยนโหมดโจมตี `6` / `6a`
   (ใช้โหมดปัจจุบันเท่านั้น ไม่เรียก `ReqUseAtkSkyStar`)
-- เริ่มทำงานประมาณ 200 ms หลัง `BossPresets.Apply` สำเร็จ
+- เริ่มทำงานประมาณ 800 ms หลัง `BossPresets.Apply` สำเร็จ (เผื่อเวลาให้ Special Skills swap และโมเดลเกมนิ่งก่อน โดยเฉพาะ Armor slot 4)
 - จำกัด 8 ครั้งต่อช่องต่อรอบ (ค่าเดียวกับ Apocalypse Auto) และ timeout 10 วินาทีต่อช่อง
 - ถ้า Apocalypse Auto กำลังทำงานอยู่ หรือมีรอบโอนค้างอยู่ ระบบจะข้ามเพื่อไม่ให้ชนกัน
 - ระหว่างรอผลจากเซิร์ฟเวอร์จะ poll `BagMainModel:GetSlotItem(slotId):GetSkyStarInfo().entryAttrs`
   ทุก 200 ms และยืนยันว่า trait ตรงกับแผนก่อนไปช่อง/ครั้งถัดไป
+- หลังจบทุกช่องจะรอ 400 ms แล้วตรวจซ้ำ (`final audit`) ว่าไม่มี move ค้างจริง
+  โดย log `BOSS_PRESETS_ABSORB verify slot=<id> ok=1|0 key=<slotKey> keys=<trait ที่อยู่จริง> missing=<trait ที่ตั้งไว้แต่ยังไม่ติด>`
+  และสรุปท้าย `done ... verify=ok` หรือ `verify=mismatch slots=...`; ถ้ายังมี move ค้างและไม่มี move ที่ fail จะลองรอบใหม่ให้ 1 ครั้ง
 - ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `BOSS_PRESETS_ABSORB`
 
 ## การติดตั้งสำหรับผู้ใช้ทั่วไป (Standalone)
@@ -252,6 +259,12 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-25: build v0.9.0 ปรับ Absorb หลัง Apply ให้เสถียรขึ้น:
+  หน่วง 800 ms ก่อนเริ่ม Absorb (ให้ Special Skills swap/โมเดลนิ่ง), ตรวจ `level` ตอนยืนยันผล move,
+  เพิ่ม final audit หลังจบทุกช่องพร้อม log `BOSS_PRESETS_ABSORB verify slot=... ok=1|0 key=... keys=... missing=...`
+  และสรุป `verify=ok` / `verify=mismatch slots=...` (ลองซ้ำ 1 รอบถ้ามี move ค้าง),
+  เรียง Weapon (5) กับ Off-Hand (6/6a) ให้อาวุธสีคุณภาพสูงกว่า (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ทำก่อน
+  พร้อม log `weapon priority order=... quality5=... quality6=...` และรองรับอัปเกรดจาก loader v0.8.9 เดิม (`0371E876...`)
 - 2026-12-23: build v0.8.9 ลบฟีเจอร์ Top 2 ออกจาก Dismantle Filters ทั้งหมด
 - 2026-12-22: build v0.8.6 ขยาย Special Skills ใน Boss Presets เป็น 5 ช่อง (Weapon, Armor, Garment, Accessory 1, Accessory 2),
   ปรับ Auto planner ให้เลือกพร้อมกันทุกช่องโดยไม่ให้ StuntGroup ชนกัน, แก้ตัวกรอง group ในหน้าต่างเลือก skill ให้ครบทุกช่องที่ fix ไว้
@@ -329,7 +342,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
-- `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (19 scenarios)
+- `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (25 scenarios)
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
 - `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan
 - `tools\test_runtime_wrapper.py` - ทดสอบ wrapper + bridge ใน tolua.dll VM
@@ -340,14 +353,14 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.8.9)
+### Hash สำคัญของ build ปัจจุบัน (v0.9.0)
 
 - Standalone EXE SHA-256:
-  `E42DA23FBC7CAFDBB3E9EE13EBA526DCFB6B542D4DEFA675558CA1A1DACD7ABC`
+  `1F0D99E7EE0438CDE4C01F27D115977FA28EC27514D5289F4C2DA4C6091A4AA1`
 - Base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `0371E87615863075487C22365B27B4479A6160840056CFCA3A127C14FA0DE4C1`
+  `330898925532A76DEC4848952707CCC611C3AA2ACAB8554085A7DFF51F22909A`
 - Boss Presets source SHA-256:
   `5D7BF0275A12654FECB6B1ED896ED14F8663DB05F502E79B0582622F71A60296`
 - Boss Presets proto 40 SHA-256:
@@ -358,8 +371,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `4B5786AD931AEEC26754C4A259A728D12D49B4F716B0C175E294F9628E85BF89`
   (size 37090)
 - Bridge wrapper SHA-256:
-  `851F8DFB54C2AD5FE4BDF9BF8EB2EC2050793EF7A28165DD6C16759BE2379EEF`
+  `75C342D4A6DBCC5FD47CC535E33F11273F013D73146D4F7873865A20F74A1E14`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `0371E87615863075487C22365B27B4479A6160840056CFCA3A127C14FA0DE4C1` (v0.8.9)
   - `4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F` (v0.8.8)
   - `320BC2481C73E533C21EEFC47C27D12CC529F88779C2F85B036C95422192A65E` (v0.8.7)
   - `ABCB337F61A1A9D62414FA94C573095001E121F57E4C48F54CD6425606669D58` (v0.8.6)
