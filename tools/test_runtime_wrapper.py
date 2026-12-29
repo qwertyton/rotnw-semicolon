@@ -7,6 +7,7 @@ the same ones used for the real bundle.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import luac54dump  # noqa: E402
 
-PY310 = Path(r"D:\BetterRTNW-win-x64\tools\py310\python\python.exe")
+PY310 = Path(os.environ.get(
+    "RTNW_LUA544_PYTHON",
+    r"D:\BetterRTNW-win-x64\tools\py310\python\python.exe",
+))
 HELPER = Path(__file__).resolve().with_name("compile_lua544.py")
 OUT = ROOT / "build" / "runtime-test"
 
@@ -67,6 +71,7 @@ def main() -> int:
     setup = r'''
 LOG = {}
 TIMERS = {}
+RoleInfoModel = {playerData = {playerId = 1, guildData = {guildName = "HorizOn", guildUUId = 1}}}
 XHBattleMain = {
   AddTimer = function(self, ms, fn)
     TIMERS[#TIMERS + 1] = {ms = ms, fn = fn}

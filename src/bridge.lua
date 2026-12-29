@@ -48,6 +48,7 @@ local function install()
   local k_DefaultSlotOrder = {4, 5, 6, 7, 8, 9, 10}
 
   local runner
+  local absorbPending = false
   local refreshGuildGate
   local ownGuildPoll
   local ownGuildRestartTimer
@@ -943,12 +944,17 @@ local function install()
     finish("done", "verify=ok")
   end
 
-  -- Guild gate: only characters whose guild name is exactly "HorizOn" may use
-  -- the features added or modified by rotnw-semicolon. The state starts blocked
-  -- until the live RoleInfoModel confirms the guild name. Blocked only disables
-  -- the gated features (never rewrites their saved PlayerPrefs preference) and
-  -- hides their entries from BetterRTNW Settings.
+  -- Guild gate: characters whose guild name is exactly "HorizOn" may use the
+  -- features added or modified by rotnw-semicolon. Extra playerIds listed in
+  -- k_GuildGateExtraPlayerIds are also allowed regardless of their guild
+  -- (including no guild at all). The state starts blocked until the live
+  -- RoleInfoModel confirms the guild name or the playerId. Blocked only
+  -- disables the gated features (never rewrites their saved PlayerPrefs
+  -- preference) and hides their entries from BetterRTNW Settings.
   local k_GuildGateName = "HorizOn"
+  local k_GuildGateExtraPlayerIds = {
+    ["60016915"] = true,
+  }
   local k_GatedFeatureList = {"boss_presets", "dismantle_filters", "auto_target_select"}
   local k_GatedFeatureSet = {}
   for _, id in ipairs(k_GatedFeatureList) do
@@ -956,6 +962,7 @@ local function install()
   end
   local guildGate = {
     name = nil,
+    playerId = nil,
     allowed = false,
     seen = false,
     prefs = {},
@@ -1047,29 +1054,42 @@ local function install()
     applyCatalogVisibility()
   end
 
-  local function setGuildName(rawName)
+  local function setGuildName(rawName, rawPlayerId)
     local name = trimGuildName(rawName)
-    local allowed = name ~= nil and name == k_GuildGateName
-    if guildGate.seen and guildGate.allowed == allowed and guildGate.name == name then
+    local inGuild = name ~= nil and "" ~= name
+    local playerId = nil
+    if type(rawPlayerId) == "number" then
+      playerId = tostring(rawPlayerId)
+    elseif type(rawPlayerId) == "string" and "" ~= rawPlayerId then
+      playerId = rawPlayerId
+    end
+    local guildAllowed = name ~= nil and name == k_GuildGateName
+    local idAllowed = playerId ~= nil and k_GuildGateExtraPlayerIds[playerId] == true
+    local allowed = guildAllowed or idAllowed
+    if guildGate.seen and guildGate.allowed == allowed and guildGate.name == name
+      and guildGate.playerId == playerId then
       return
     end
     guildGate.seen = true
     guildGate.allowed = allowed
     guildGate.name = name
+    guildGate.playerId = playerId
     applyGuildGate()
-    local shown = (name ~= nil and "" ~= name) and name or "<none>"
-    log("GUILD_GATE allowed=" .. (allowed and "1" or "0") .. " guild=" .. shown)
+    local shown = inGuild and name or "<none>"
+    log("GUILD_GATE allowed=" .. (allowed and "1" or "0") .. " guild=" .. shown
+      .. " playerId=" .. (playerId or "<none>"))
     if not allowed and runner ~= nil then
       finish("skipped", "guild not allowed")
     end
   end
 
   refreshGuildGate = function()
-    local okRead, name = pcall(readOwnGuildInfo)
+    local okRead, name, _, _, playerId = pcall(readOwnGuildInfo)
     if not okRead then
       name = nil
+      playerId = nil
     end
-    setGuildName(name)
+    setGuildName(name, playerId)
     return guildGate.allowed
   end
 
@@ -1190,12 +1210,14 @@ local function install()
     end
     startSeq = startSeq + 1
     local seq = startSeq
+    absorbPending = true
     if runner ~= nil then
       log("BOSS_PRESETS_ABSORB replacing active run")
       finish("replaced", "new apply")
     end
     local function begin()
       if seq == startSeq then
+        absorbPending = false
         start(key)
       end
     end
@@ -2532,7 +2554,7 @@ local function install()
           lastKey = nil
           return
         end
-        setGuildName(name)
+        setGuildName(name, playerId)
         local key = tostring(name) .. "|" .. tostring(guildId or "") .. "|" .. tostring(roleName) .. "|" .. tostring(playerId or "")
         if key == lastKey then
           return
@@ -2635,6 +2657,12 @@ local function install()
   end
 
   installOwnGuildWatch()
+
+  -- True while a delayed Absorb start is scheduled or an Absorb run is active.
+  -- Boss target auto-switch waits for this to clear instead of replacing a run.
+  boss.AbsorbBusy = function()
+    return runner ~= nil or absorbPending
+  end
 
   local originalRun = boss.Run
   function boss.Run(plan, options)

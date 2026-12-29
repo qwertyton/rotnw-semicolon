@@ -199,6 +199,103 @@ assert(loaded ~= nil, "decode existing plan")
 assert_equal(loaded.p["8"][1], "a601", "decoded plan list")
 assert_equal(loaded.s, false, "decoded toggle")
 
+-- Auto switch flag is stored per preset and survives a reload.
+assert_equal(M.IsAuto("bossAuto"), false, "auto switch off by default")
+assert_equal(M.HasAuto(), false, "no auto switch initially")
+assert_equal(M.SetAuto("bossAuto", true), true, "enable auto switch")
+assert_equal(M.IsAuto("bossAuto"), true, "auto switch on")
+assert_equal(M.HasAuto(), true, "has auto switch")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert(data.b.bossAuto and data.b.bossAuto.auto == true, "auto flag persisted without other fields")
+M.SetAuto("bossAuto", false)
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert(not data.b.bossAuto, "auto-only row dropped when switched off")
+assert_equal(M.HasAuto(), false, "no auto switch after disabling")
+
+-- Auto switch keeps existing cards / absorb data for the same preset.
+local autoRow = M.Preset("bossAutoMix")
+autoRow.c["4:card"] = "keep"
+M.SetAbsorb("bossAutoMix", {p = {["5"] = {"a1"}}})
+M.SetAuto("bossAutoMix", true)
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert_equal(data.b.bossAutoMix.auto, true, "auto stored with cards/absorb")
+assert_equal(data.b.bossAutoMix.c["4:card"], "keep", "cards kept with auto")
+assert_equal(data.b.bossAutoMix.a.p["5"][1], "a1", "absorb kept with auto")
+M.SetAuto("bossAutoMix", false)
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert(not data.b.bossAutoMix.auto, "auto removed")
+assert_equal(data.b.bossAutoMix.c["4:card"], "keep", "cards remain after auto off")
+
+-- AutoMatches follows catalog order and only includes auto-enabled presets.
+local oldCatalog = M.Catalog
+local fakeCatalog = {
+  contents = {
+    {id = "cz", bosses = {
+      {key = "cz:1", label = "A", monsterId = 111},
+      {key = "cz:2", label = "B", monsterId = 222},
+    }},
+    {id = "mvp", bosses = {
+      {key = "mvp:111", label = "A2", monsterId = 111},
+      {key = "mvp:333", label = "C", monsterId = 333},
+    }},
+  },
+  byKey = {},
+}
+for _, content in ipairs(fakeCatalog.contents) do
+  for _, boss in ipairs(content.bosses) do
+    fakeCatalog.byKey[boss.key] = boss
+  end
+end
+M.Catalog = function() return fakeCatalog end
+M.SetAuto("cz:1", true)
+M.SetAuto("mvp:111", true)
+M.SetAuto("mvp:333", true)
+local matches = M.AutoMatches(111)
+assert_equal(#matches, 2, "two auto presets match monster 111")
+assert_equal(matches[1].key, "cz:1", "catalog order first")
+assert_equal(matches[2].key, "mvp:111", "catalog order second")
+assert_equal(#M.AutoMatches(222), 0, "preset without auto does not match")
+assert_equal(#M.AutoMatches(333), 1, "single match")
+M.SetAuto("cz:1", false)
+matches = M.AutoMatches(111)
+assert_equal(#matches, 1, "disabled auto preset excluded")
+assert_equal(matches[1].key, "mvp:111", "remaining match")
+M.SetAuto("mvp:111", false)
+M.SetAuto("mvp:333", false)
+assert_equal(M.HasAuto(), false, "auto cleanup")
+
+-- ApplyTo applies a specific boss silently without touching the selection.
+local oldRun, oldPlan, oldContext, oldBattleStarted = M.Run, M.Plan, M.Context, M.BattleStarted
+local runCalls = {}
+M.Context = function(boss)
+  if boss and boss.key == "mvp:111" then
+    return {key = "mvp:111", monsterId = 111}
+  end
+  return nil
+end
+M.Plan = function(ctx) return {key = ctx.key, marker = "plan"} end
+M.BattleStarted = function() return false end
+M.Run = function(plan, options)
+  runCalls[#runCalls + 1] = {plan = plan, options = options}
+  local s = {steps = {{}}, index = 1, running = false, ok = true}
+  if options.onFinish then options.onFinish(s) end
+  return s
+end
+M.Select(1, 1)
+local selectedBefore = select(2, M.Selected()).key
+local callbackKey
+local session = M.ApplyTo(fakeCatalog.byKey["mvp:111"], {auto = true, silent = true, onFinish = function(done, ctx)
+  callbackKey = done.ok and ctx.key
+end})
+assert(session ~= nil and session.ok == true, "ApplyTo ran")
+assert_equal(#runCalls, 1, "one run call")
+assert_equal(runCalls[1].plan.marker, "plan", "plan built for target boss")
+assert_equal(runCalls[1].options.auto, true, "auto flag passed to Run")
+assert_equal(callbackKey, "mvp:111", "onFinish receives applied ctx")
+assert_equal(M.Store().l, "mvp:111", "last applied key stored")
+assert_equal(select(2, M.Selected()).key, selectedBefore, "selection unchanged")
+M.Run, M.Plan, M.Context, M.BattleStarted, M.Catalog = oldRun, oldPlan, oldContext, oldBattleStarted, oldCatalog
+
 return "BOSS PRESETS STORAGE TESTS PASSED"
 '''
 )

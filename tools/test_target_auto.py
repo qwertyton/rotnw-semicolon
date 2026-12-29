@@ -63,7 +63,7 @@ local function makeEnv(opts)
   if not opts.noRoleModel then
     env.RoleInfoModel = {
       playerData = {
-        playerId = 7001,
+        playerId = opts.playerId or 7001,
         name = "Tester",
         guildData = env.guildName == nil and nil or {guildName = env.guildName, guildUUId = 123},
       },
@@ -890,6 +890,29 @@ do
   env.RoleInfoModel.playerData.guildData.guildName = "HorizOn"
   pollGuild(env)
   assert_equal(feature.enabled, true, "user-enabled feature is restored after allowed")
+end
+
+-- 17b. Extra playerId 60016915 is allowed even in another guild or without a guild.
+do
+  local env = makeEnv({withUi = true, guildName = "OtherGuild", playerId = 60016915})
+  local feature = env.features.auto_target_select
+  assert_true(feature.enabled, "extra playerId in another guild is allowed")
+  assert_true(hasAutoTargetEntry(env), "settings entry visible for extra playerId")
+  local logs = table.concat(env.logs, "\n")
+  assert_true(string.find(logs, "GUILD_GATE allowed=1 guild=OtherGuild playerId=60016915", 1, true) ~= nil,
+    "extra playerId allowed gate log")
+
+  env.RoleInfoModel.playerData.guildData = nil
+  pollGuild(env)
+  assert_true(feature.enabled, "extra playerId without guild stays allowed")
+  assert_true(hasAutoTargetEntry(env), "settings entry visible without guild for extra playerId")
+  local logsNoGuild = table.concat(env.logs, "\n")
+  assert_true(string.find(logsNoGuild, "GUILD_GATE allowed=1 guild=<none> playerId=60016915", 1, true) ~= nil,
+    "extra playerId without guild allowed gate log")
+
+  env.RoleInfoModel.playerData.playerId = 7001
+  pollGuild(env)
+  assert_equal(feature.enabled, false, "other playerId without guild stays blocked")
 end
 
 -- 18. Character switch / new scene: old scene timer is gone, Main view OnInit re-polls and restarts it.

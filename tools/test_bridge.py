@@ -66,7 +66,7 @@ local function makeEnv(opts)
   if not opts.noRoleModel then
     env.RoleInfoModel = {
       playerData = {
-        playerId = 7001,
+        playerId = opts.playerId or 7001,
         name = "Tester",
         guildData = opts.noGuild and nil or {guildName = env.guildName, guildUUId = 42},
       },
@@ -745,6 +745,59 @@ do
   assert_true(includes(env.logs, "GUILD_GATE allowed=1 guild=HorizOn"), "allowed after model load")
 end
 
+-- 24b. Extra playerId 60016915 is allowed outside HorizOn with or without a guild.
+do
+  for _, opts in ipairs({ {guildName = "OtherGuild"}, {guildName = ""}, {noGuild = true} }) do
+    opts.playerId = 60016915
+    local env = makeEnv(opts)
+    env:addPlan(4, 100, {"a201"})
+    env:addGear(4, {attrEntry(5, 202, 50)})
+    env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+    assert_true(env:installBridge())
+    env:apply()
+    assert_equal(env.rpcCalls, 1, "extra playerId allowed regardless of guild")
+    local shown = (opts.guildName ~= nil and opts.guildName ~= "") and opts.guildName or "<none>"
+    assert_true(includes(env.logs, "GUILD_GATE allowed=1 guild=" .. shown
+      .. " playerId=60016915"), "extra playerId allowed gate log")
+  end
+end
+
+do
+  local env = makeEnv({guildName = "OtherGuild", playerId = 7001})
+  env:addPlan(4, 100, {"a201"})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply()
+  assert_equal(env.rpcCalls, 0, "other playerId outside HorizOn stays blocked")
+  assert_true(includes(env.logs, "GUILD_GATE allowed=0"), "blocked gate log")
+
+  local noModel = makeEnv({noRoleModel = true, playerId = 60016915})
+  assert_true(noModel:installBridge())
+  assert_true(includes(noModel.logs, "GUILD_GATE allowed=0"), "extra playerId blocked until model loads")
+end
+
+do
+  local env = makeEnv({guildName = "OtherGuild", playerId = 60016915})
+  env:addPlan(4, 100, {"a201"})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+  local originalRpc = env.SkyStarController.ReqSkyStarAffix
+  local calls = 0
+  env.SkyStarController.ReqSkyStarAffix = function(self, replace)
+    originalRpc(self, replace)
+    calls = calls + 1
+    if calls == 1 then
+      env.RoleInfoModel.playerData.playerId = 7001
+    end
+  end
+  assert_true(env:installBridge())
+  env:apply()
+  assert_equal(env.rpcCalls, 1, "switching away from extra playerId stops absorb")
+  assert_true(includes(env.logs, "GUILD_GATE allowed=0 guild=OtherGuild playerId=7001"),
+    "extra playerId revoked after character switch")
+end
+
 -- 25. Higher-quality weapon is processed before lower-quality weapon (red first).
 do
   local env = makeEnv({
@@ -776,6 +829,23 @@ do
   assert_equal(env.rpcs[2].slotId, 5, "lower quality weapon processed second")
   assert_true(includes(env.logs, "weapon priority order=4,6,5,7,8,9,10"), "weapon order log")
   assert_true(includes(env.logs, "quality5=5 quality6=6 swapped=1"), "weapon quality log")
+end
+
+-- 26. AbsorbBusy is true while the delayed start is scheduled or a run is active.
+do
+  local env = makeEnv()
+  env:addPlan(4, 100, {"a201"})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge(), "bridge should install")
+  local busy = env.BRTNW.BossPresets.AbsorbBusy
+  assert_true(type(busy) == "function", "AbsorbBusy must be exposed")
+  assert_true(busy() == false, "idle before any apply")
+  local session = env.BRTNW.BossPresets.Run({marker = 1}, {})
+  assert_true(session.ok == true, "run ok")
+  assert_true(busy() == true, "busy while absorb start is scheduled")
+  env:drain()
+  assert_true(busy() == false, "idle after absorb finished")
 end
 
 return "ALL TESTS PASSED"

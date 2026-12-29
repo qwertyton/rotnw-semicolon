@@ -5,10 +5,25 @@ import os
 import sys
 from pathlib import Path
 
-DLL_DIR = Path(
-    r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea\Ragnarok The New World"
-    r"\v6\roworld\game_Data\Plugins\x86_64"
-)
+def _dll_dir() -> Path:
+    override = os.environ.get("RTNW_TOLUA_DIR")
+    if override:
+        return Path(override)
+    relative = Path(r"roworld\game_Data\Plugins\x86_64")
+    appdata = Path(os.environ.get("APPDATA", ""))
+    candidates = [
+        appdata / "gnjoy" / "roworldsea" / "v6" / relative,
+        appdata / "gnjoy" / "roworldsea" / "Ragnarok The New World" / "v6" / relative,
+        appdata / "gnjoy" / "roworldsea" / "Ragnarok The New World" / "v7" / relative,
+        Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea") / "Ragnarok The New World" / "v6" / relative,
+    ]
+    for candidate in candidates:
+        if (candidate / "tolua.dll").is_file():
+            return candidate
+    return candidates[0]
+
+
+DLL_DIR = _dll_dir()
 os.add_dll_directory(str(DLL_DIR))
 lib = ctypes.CDLL(str(DLL_DIR / "tolua.dll"))
 lib.luaL_newstate.restype = ctypes.c_void_p

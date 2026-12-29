@@ -29,6 +29,10 @@ BRTNW.Define("boss_presets", function(F)
     stunts = "Special Skills",
     cards = "Cards",
     auto = "Auto",
+    targetAuto = "Auto switch",
+    targetAutoOn = "On - switches after first hit on this boss",
+    targetAutoOff = "Off - use Apply only",
+    targetAutoHelp = "Auto switch: after your first hit lands on this boss, automatically applies this preset once (Cards, Special Skills and Absorb). If the game blocks changing cards in combat, the switch is skipped. When the target does not match, your current setup is kept.",
     noBoss = "No boss selected",
     noGear = "Nothing equipped",
     apply = "Apply",
@@ -59,7 +63,7 @@ BRTNW.Define("boss_presets", function(F)
     noStunts = "No gear with an unlocked Special Skill slot",
     forestBoss = "{0} · Stage {1}",
     players = "Players",
-    help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.",
+    help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.\nAuto switch: after your first hit lands on this boss, applies this preset once automatically (Cards, Special Skills and Absorb). Targets without a match keep your current setup.",
   }
   local CARD_SLOTS = {5, 6, 4, 7, 8, 9, 10, 1, 2, 3, 12}
   local SLOT_ITEM_TYPE = {[1] = 51, [2] = 52, [3] = 53, [4] = 54, [6] = 69, [7] = 55, [8] = 56, [9] = 60, [10] = 60, [12] = 58}
@@ -189,6 +193,7 @@ BRTNW.Define("boss_presets", function(F)
         preset = {}
       end
       local cards, stunts, any = {}, {}, false
+      local auto = preset.auto == true
       local absorb = normalizeAbsorb(preset.a)
       if nil ~= absorb and not absorbHasTraits(absorb) then
         absorb = nil
@@ -207,10 +212,13 @@ BRTNW.Define("boss_presets", function(F)
           stunts[k], any = v, true
         end
       end
-      if any or nil ~= absorb then
+      if any or nil ~= absorb or auto then
         local row = {c = cards, s = stunts}
         if nil ~= absorb then
           row.a = absorb
+        end
+        if auto then
+          row.auto = true
         end
         out.b[key] = row
       end
@@ -273,6 +281,37 @@ BRTNW.Define("boss_presets", function(F)
       preset.a = nil
     end
     M.Save()
+  end
+
+  function M.IsAuto(key)
+    if nil == key or "" == tostring(key) then
+      return false
+    end
+    local preset = M.Store().b[tostring(key)]
+    return "table" == type(preset) and preset.auto == true
+  end
+
+  function M.SetAuto(key, on)
+    if nil == key or "" == tostring(key) then
+      return false
+    end
+    local preset = M.Preset(tostring(key))
+    if on then
+      preset.auto = true
+    else
+      preset.auto = nil
+    end
+    M.Save()
+    return preset.auto == true
+  end
+
+  function M.HasAuto()
+    for _, preset in pairs(M.Store().b) do
+      if "table" == type(preset) and preset.auto == true then
+        return true
+      end
+    end
+    return false
   end
 
   local catalog
@@ -495,6 +534,28 @@ BRTNW.Define("boss_presets", function(F)
     end
     catalog = {contents = contents, byId = byId, byKey = index, calamity = calamity}
     return M.Catalog()
+  end
+
+  function M.AutoMatches(monsterId)
+    local out, seen = {}, {}
+    if nil == monsterId then
+      return out
+    end
+    local wanted = tonumber(monsterId) or monsterId
+    local ok, cat = pcall(M.Catalog)
+    if not ok or "table" ~= type(cat) then
+      return out
+    end
+    for _, content in ipairs(cat.contents or {}) do
+      for _, boss in ipairs(content.bosses or {}) do
+        local id = tonumber(boss.monsterId) or boss.monsterId
+        if nil ~= id and id == wanted and not seen[boss.key] and M.IsAuto(boss.key) then
+          seen[boss.key] = true
+          out[#out + 1] = {key = boss.key, label = boss.label, content = content.id}
+        end
+      end
+    end
+    return out
   end
 
   function M.Selected()
@@ -1714,6 +1775,42 @@ BRTNW.Define("boss_presets", function(F)
     return stage.end_time > 0 and stage.end_time <= DateTimeManager.GetServerTimestamp()
   end
 
+  local lastAppliedSessionKey
+  local autoController = {}
+
+  function M.ApplyTo(boss, options)
+    options = options or {}
+    local ctx = M.Context(boss)
+    if nil == ctx then
+      if not options.silent then
+        tip(TEXT.noBoss)
+      end
+      return nil
+    end
+    local function onFinish(s)
+      if s ~= nil and s.ok then
+        M.Store().l = ctx.key
+        M.Save()
+        lastAppliedSessionKey = ctx.key
+        notify()
+      end
+      if type(options.onFinish) == "function" then
+        local okCallback, errCallback = pcall(options.onFinish, s, ctx)
+        if not okCallback then
+          BRTNW.Log("BOSS_PRESETS_APPLY callback error: " .. tostring(errCallback))
+        end
+      end
+      if not options.silent then
+        if not s.ok and M.BattleStarted() then
+          tip(TEXT.battleStarted)
+        else
+          finishTip(s, boss.label)
+        end
+      end
+    end
+    return M.Run(M.Plan(ctx), {auto = options.auto == true, onFinish = onFinish})
+  end
+
   function M.Apply()
     local running = M.Session()
     if nil ~= running and running.running then
@@ -1730,19 +1827,535 @@ BRTNW.Define("boss_presets", function(F)
       tip(TEXT.noBoss)
       return nil
     end
-    return M.Run(M.Plan(ctx), {onFinish = function(s)
-      if s.ok then
-        M.Store().l = ctx.key
-        M.Save()
-        notify()
-      end
-      if not s.ok and M.BattleStarted() then
-        tip(TEXT.battleStarted)
-      else
-        finishTip(s, boss.label)
-      end
-    end})
+    if autoController.beforeManualApply then
+      autoController.beforeManualApply(ctx.key)
+    end
+    return M.ApplyTo(boss, {})
   end
+
+  -- Auto Switch: after the player's first hit lands on a monster, apply the
+  -- matching auto-enabled Boss Preset (cards, Special Skills, and Absorb via
+  -- the bridge). Targets without a matching preset keep the current setup.
+  -- When an Apply or Absorb is still running, only the latest target is queued.
+  local k_AutoLogPrefix = "BOSS_PRESETS_AUTO "
+  local k_AutoStartDelayMs = 100
+  local k_AutoPollMs = 500
+  local autoPending, autoHitTarget, autoStatePid
+  local autoTimerGen, autoTimerOn = 0, false
+  local autoHookErrors, autoProbeCount = 0, 0
+
+  local function autoLog(text)
+    BRTNW.Log(k_AutoLogPrefix .. tostring(text))
+  end
+
+  local function autoEnabled()
+    if F.active == false or F.enabled == false then
+      return false
+    end
+    return M.HasAuto()
+  end
+
+  local function autoNowPid()
+    local ok, pid = pcall(function()
+      return RoleInfoModel.playerData.playerId
+    end)
+    if ok then
+      return pid
+    end
+    return nil
+  end
+
+  local function autoInvalidateTimer()
+    autoTimerGen = autoTimerGen + 1
+    autoTimerOn = false
+  end
+
+  local function autoCheckCharacter()
+    local pid = autoNowPid()
+    if pid ~= autoStatePid then
+      autoStatePid = pid
+      lastAppliedSessionKey = nil
+      autoPending = nil
+      autoHitTarget = nil
+      autoInvalidateTimer()
+    end
+  end
+
+  local function autoSchedule(ms, fn)
+    local battle = rawget(_G, "XHBattleMain")
+    if nil == battle then
+      return false
+    end
+    local okAdd, add = pcall(function()
+      return battle.AddTimer
+    end)
+    if not okAdd or type(add) ~= "function" then
+      return false
+    end
+    local ok = pcall(add, battle, ms, function()
+      local okCall, errCall = xpcall(fn, debug.traceback)
+      if not okCall then
+        autoHookErrors = autoHookErrors + 1
+        if autoHookErrors <= 5 then
+          autoLog("timer error: " .. tostring(errCall))
+        end
+      end
+    end)
+    return ok
+  end
+
+  local function autoObject(id)
+    local mgr = rawget(_G, "XHObjectManager")
+    if nil == mgr or nil == id then
+      return nil
+    end
+    local okFn, fn = pcall(function()
+      return mgr.GetObject
+    end)
+    if not okFn or type(fn) ~= "function" then
+      return nil
+    end
+    local ok, obj = pcall(fn, id)
+    if ok then
+      return obj
+    end
+    return nil
+  end
+
+  local function autoObjectId(value)
+    local kind = type(value)
+    if "table" ~= kind and "userdata" ~= kind then
+      return nil
+    end
+    local ok, id = pcall(function()
+      return value.m_ObjectID
+    end)
+    if ok and nil ~= id and 0 ~= id and "" ~= id then
+      return id
+    end
+    return nil
+  end
+
+  local function autoAbsorbBusy()
+    local fn = M.AbsorbBusy
+    if type(fn) ~= "function" then
+      return false
+    end
+    local ok, busy = pcall(fn)
+    return ok and busy == true
+  end
+
+  function M.Busy()
+    local s = session
+    if nil ~= s and s.running then
+      return true
+    end
+    return autoAbsorbBusy()
+  end
+
+  local function autoTargetAlive(targetId, monsterId)
+    local obj = autoObject(targetId)
+    if nil == obj then
+      return false, "target-gone"
+    end
+    local mgr = rawget(_G, "XHObjectManager")
+    if nil ~= mgr and nil ~= monsterId then
+      local okCfg, cfg = pcall(function()
+        return mgr.GetConfigID(obj)
+      end)
+      if okCfg and nil ~= cfg and (tonumber(cfg) or cfg) ~= (tonumber(monsterId) or monsterId) then
+        return false, "target-changed"
+      end
+    end
+    local okHp, hp = pcall(function()
+      local attr = obj.m_AttrComponent
+      if nil ~= attr and type(attr.GetHP) == "function" then
+        return attr:GetHP()
+      end
+      return nil
+    end)
+    if okHp and "number" == type(hp) and hp <= 0 then
+      return false, "target-dead"
+    end
+    return true
+  end
+
+  local autoEnsureTimer
+  local function autoProcessPending()
+    local p = autoPending
+    if nil == p then
+      return
+    end
+    autoCheckCharacter()
+    if nil == autoPending then
+      return
+    end
+    p = autoPending
+    if not autoEnabled() then
+      autoPending = nil
+      return
+    end
+    if M.Busy() then
+      return
+    end
+    local okCat, cat = pcall(M.Catalog)
+    local boss = okCat and type(cat) == "table" and type(cat.byKey) == "table" and cat.byKey[p.key] or nil
+    if nil == boss then
+      autoPending = nil
+      autoLog("skip key=" .. tostring(p.key) .. " reason=preset-missing")
+      return
+    end
+    if nil ~= p.targetId then
+      local alive, why = autoTargetAlive(p.targetId, p.monsterId)
+      if not alive then
+        autoPending = nil
+        autoLog("drop key=" .. tostring(p.key) .. " target=" .. tostring(p.targetId) .. " reason=" .. tostring(why))
+        return
+      end
+    end
+    local okBattle, battle = pcall(M.BattleStarted)
+    if okBattle and battle then
+      autoPending = nil
+      autoLog("skip key=" .. tostring(p.key) .. " reason=battle-started")
+      return
+    end
+    if lastAppliedSessionKey == p.key then
+      autoPending = nil
+      autoLog("skip key=" .. tostring(p.key) .. " reason=already-active")
+      return
+    end
+    if nil == M.Context(boss) then
+      autoPending = nil
+      autoLog("skip key=" .. tostring(p.key) .. " reason=no-context")
+      return
+    end
+    -- Claim the pending item before starting so hits during the run queue fresh work.
+    autoPending = nil
+    local okApply, errApply = pcall(function()
+      local started = M.ApplyTo(boss, {
+        auto = true,
+        silent = true,
+        onFinish = function(done)
+          if nil ~= done and done.ok then
+            autoLog("applied key=" .. tostring(p.key) .. " target=" .. tostring(p.targetId)
+              .. " monster=" .. tostring(p.monsterId) .. (done.empty and " empty=1" or ""))
+          else
+            autoLog("failed key=" .. tostring(p.key) .. " target=" .. tostring(p.targetId)
+              .. " step=" .. tostring(done and done.index or "?")
+              .. "/" .. tostring(done and done.steps and #done.steps or "?"))
+          end
+        end,
+      })
+      if nil == started then
+        if nil == autoPending then
+          autoPending = p
+        end
+        autoLog("queued key=" .. tostring(p.key) .. " target=" .. tostring(p.targetId) .. " reason=busy")
+        autoEnsureTimer(k_AutoPollMs)
+      end
+    end)
+    if not okApply then
+      autoLog("apply error key=" .. tostring(p.key) .. " " .. tostring(errApply))
+    end
+  end
+
+  autoEnsureTimer = function(delayMs)
+    if autoTimerOn or nil == autoPending then
+      return
+    end
+    autoTimerOn = true
+    local gen = autoTimerGen
+    local function tick()
+      if gen ~= autoTimerGen then
+        return
+      end
+      autoTimerOn = false
+      if nil == autoPending then
+        return
+      end
+      autoProcessPending()
+      if nil ~= autoPending and gen == autoTimerGen then
+        autoEnsureTimer(k_AutoPollMs)
+      end
+    end
+    if not autoSchedule(delayMs or 0, tick) then
+      autoTimerOn = false
+    end
+  end
+
+  local function autoMonsterConfig(cfg)
+    local configs = rawget(_G, "MonsterConfig")
+    if "table" ~= type(configs) or nil == cfg then
+      return nil
+    end
+    return configs[cfg] or configs[tonumber(cfg) or -1]
+  end
+
+  local function autoIsHeroRelated(mgr, obj, hero, heroId)
+    if nil == obj or nil == hero then
+      return false
+    end
+    if obj == hero then
+      return true
+    end
+    local oid = autoObjectId(obj)
+    if nil ~= oid and nil ~= heroId and oid == heroId then
+      return true
+    end
+    for _, name in ipairs({"GetAncestorObject", "GetMasterObject"}) do
+      local fn = mgr[name]
+      if type(fn) == "function" then
+        local ok, rel = pcall(fn, obj)
+        if not ok or nil == rel then
+          ok, rel = pcall(fn, obj, true)
+        end
+        if ok and nil ~= rel then
+          if rel == hero then
+            return true
+          end
+          local rid = autoObjectId(rel)
+          if nil ~= rid and nil ~= heroId and rid == heroId then
+            return true
+          end
+        end
+      end
+    end
+    return false
+  end
+
+  local function autoAnalyzeHit(args)
+    local mgr = rawget(_G, "XHObjectManager")
+    if "table" ~= type(mgr) then
+      return nil
+    end
+    local okHero, hero = pcall(function()
+      return mgr.GetHero()
+    end)
+    if not okHero or nil == hero then
+      return nil
+    end
+    local heroId = autoObjectId(hero)
+    local target, targetId, targetPos, targetCfg
+    local function consider(value, pos)
+      local id = autoObjectId(value)
+      if nil == id or autoIsHeroRelated(mgr, value, hero, heroId) then
+        return false
+      end
+      local okCfg, cfg = pcall(function()
+        return mgr.GetConfigID(value)
+      end)
+      if not okCfg or nil == cfg or nil == autoMonsterConfig(cfg) then
+        return false
+      end
+      target, targetId, targetPos, targetCfg = value, id, pos, cfg
+      return true
+    end
+    local count = args.n or 0
+    if count >= 3 and consider(args[3], 3) then
+      -- Preferred layout: XHDamageShow:Init(..., targetObject, ...).
+    elseif count >= 2 and consider(args[2], 2) then
+      -- Dot-call layout without self.
+    else
+      for i = 1, count do
+        if consider(args[i], i) then
+          break
+        end
+      end
+    end
+    if nil == target then
+      return nil, nil, true
+    end
+    local function resolveCaster(value)
+      local kind = type(value)
+      if "number" == kind or "string" == kind then
+        local ok, obj = pcall(function()
+          return mgr.GetObject(value)
+        end)
+        if ok and nil ~= obj then
+          return obj
+        end
+        return nil
+      end
+      if ("table" == kind or "userdata" == kind) and nil ~= autoObjectId(value) then
+        return value
+      end
+      return nil
+    end
+    -- XHDamageShow.Init carries the caster UUID two slots after the target
+    -- object (R2 target, R4 casterUUID in the game's own call layout).
+    local casterPos = targetPos + 2
+    local casterObj = resolveCaster(args[casterPos])
+    local ours, other, decided = false, false, false
+    if nil ~= casterObj then
+      decided = true
+      if autoIsHeroRelated(mgr, casterObj, hero, heroId) then
+        ours = true
+      else
+        other = true
+      end
+    end
+    if not decided then
+      -- Unknown layout: only inspect explicit objects or string UUIDs, never
+      -- plain damage numbers that might collide with unrelated object ids.
+      for i = 1, count do
+        if i ~= targetPos and i ~= casterPos then
+          local value = args[i]
+          local kind = type(value)
+          local candidate
+          if "table" == kind or "userdata" == kind then
+            if nil ~= autoObjectId(value) then
+              candidate = value
+            end
+          elseif "string" == kind then
+            local ok, obj = pcall(function()
+              return mgr.GetObject(value)
+            end)
+            if ok and nil ~= obj then
+              candidate = obj
+            end
+          end
+          if nil ~= candidate then
+            if autoIsHeroRelated(mgr, candidate, hero, heroId) then
+              ours = true
+              decided = true
+            else
+              other = true
+            end
+          end
+        end
+      end
+    end
+    if not ours then
+      if other then
+        return nil
+      end
+      -- No caster could be resolved: accept only when this is our locked target.
+      local operate = rawget(_G, "OperateModel")
+      local operateKind = type(operate)
+      if "table" ~= operateKind and "userdata" ~= operateKind then
+        return nil
+      end
+      local okCur, cur = pcall(function()
+        return operate.curLockObject
+      end)
+      if not okCur or nil == cur then
+        return nil
+      end
+      local curId = autoObjectId(cur) or cur
+      if curId ~= targetId then
+        return nil
+      end
+    end
+    return targetId, targetCfg
+  end
+
+  local function autoProbe(args)
+    if autoProbeCount >= 2 then
+      return
+    end
+    autoProbeCount = autoProbeCount + 1
+    local types = {}
+    local count = args.n or 0
+    for i = 1, math.min(count, 24) do
+      local value = args[i]
+      types[#types + 1] = nil ~= autoObjectId(value) and "obj" or type(value)
+    end
+    autoLog("probe n=" .. tostring(count) .. " args=" .. table.concat(types, ","))
+  end
+
+  local function autoOnHit(results, ...)
+    if not autoEnabled() then
+      return
+    end
+    autoCheckCharacter()
+    local args = table.pack(...)
+    local ok, err = pcall(function()
+      local targetId, monsterId, probe = autoAnalyzeHit(args)
+      if nil == targetId then
+        if probe then
+          autoProbe(args)
+        end
+        return
+      end
+      if targetId == autoHitTarget then
+        return
+      end
+      -- This is our first hit on a new target.
+      autoHitTarget = targetId
+      local matches = M.AutoMatches(monsterId)
+      if 0 == #matches then
+        return
+      end
+      local keys = {}
+      for _, match in ipairs(matches) do
+        keys[#keys + 1] = match.key
+      end
+      local picked = matches[1].key
+      local conf = autoMonsterConfig(monsterId)
+      local detail = "key=" .. tostring(picked)
+      if #keys > 1 then
+        detail = detail .. " candidates=" .. table.concat(keys, ",")
+      end
+      autoLog("hit target=" .. tostring(targetId) .. " monster=" .. tostring(monsterId)
+        .. " name=" .. tostring(conf and conf.Name or "?") .. " " .. detail)
+      if lastAppliedSessionKey == picked then
+        autoLog("skip key=" .. tostring(picked) .. " reason=already-active")
+        return
+      end
+      autoPending = {key = picked, targetId = targetId, monsterId = monsterId}
+      if M.Busy() then
+        autoLog("queued key=" .. tostring(picked) .. " target=" .. tostring(targetId) .. " reason=busy")
+        autoEnsureTimer(k_AutoPollMs)
+      else
+        autoEnsureTimer(k_AutoStartDelayMs)
+      end
+    end)
+    if not ok then
+      autoHookErrors = autoHookErrors + 1
+      if autoHookErrors <= 5 then
+        autoLog("hit error: " .. tostring(err))
+      end
+    end
+  end
+
+  local function autoInstallHook(Display)
+    if "table" ~= type(Display) or Display.__BRTNW_TARGET_AUTO_HOOK then
+      return
+    end
+    Display.__BRTNW_TARGET_AUTO_HOOK = true
+    if type(Display.Init) ~= "function" or type(F.After) ~= "function" then
+      autoLog("hook unavailable XHDamageShow.Init")
+      return
+    end
+    local ok, err = pcall(function()
+      F:After(Display, "Init", autoOnHit, {always = true})
+    end)
+    if ok then
+      autoLog("hook ready XHDamageShow.Init")
+    else
+      autoLog("hook error XHDamageShow.Init " .. tostring(err))
+    end
+  end
+
+  autoController.beforeManualApply = function()
+    autoPending = nil
+  end
+
+  if type(F.OnToggle) == "function" then
+    F:OnToggle(function(enabled)
+      if not enabled then
+        autoPending = nil
+        autoHitTarget = nil
+        autoInvalidateTimer()
+      else
+        autoPending = nil
+        autoHitTarget = nil
+        lastAppliedSessionKey = nil
+      end
+    end)
+  end
+
+  F:OnModule("MainGame/BattleLibs/Damage/XHDamageShow", autoInstallHook)
 
   local C, W, textColors = {}, {}, {}
 
@@ -2825,6 +3438,19 @@ BRTNW.Define("boss_presets", function(F)
       return y + ROW
     end
 
+    local function autoRow(ctx, y)
+      local D = dracula()
+      local on = M.IsAuto(ctx.key)
+      layer:label(10, y, 260, ROW, TEXT.targetAuto, 32, C.white, TextAnchor.MiddleLeft, true)
+      layer:label(280, y, 880, ROW, on and TEXT.targetAutoOn or TEXT.targetAutoOff, 28, on and D.green or C.soft, TextAnchor.MiddleLeft, true)
+      layer:box("autoSwitch", 1200, y + 12, 340, ROW - 24, on and D.green or D.purple, function()
+        M.SetAuto(ctx.key, not on)
+        safeRefresh()
+      end)
+      layer:label(1200, y + 12, 340, ROW - 24, on and TEXT.absorbOn or TEXT.absorbOff, 30, D.bg, TextAnchor.MiddleCenter)
+      return y + ROW
+    end
+
     local function modeLabel(ctx, preset, kind, key, x, y, pick)
       local live = M.SlotLive(preset, kind, key)
       local text = live and TEXT.auto or TEXT.keep
@@ -2940,6 +3566,7 @@ BRTNW.Define("boss_presets", function(F)
       if nil ~= ctx then
         local preset = M.Preset(ctx.key)
         local plan = M.Plan(ctx)
+        y = autoRow(ctx, y)
         y = absorbRow(ctx, y)
         y = stuntSection(ctx, plan, preset, y)
         y = cardSection(ctx, plan, preset, y)

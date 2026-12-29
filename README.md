@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.9.1)
+# rotnw-semicolon (v0.9.2)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -14,6 +14,33 @@
 > scheme ปัจจุบันเหมือนเดิม
 
 ใช้รายการ trait ที่บันทึกไว้ในแผนของ Apocalypse Auto / Absorb Plan ตามปกติ
+
+## Boss Presets Auto Switch (v0.9.2+)
+
+ในหน้า **Presets** ของ Boss Presets (ปุ่ม Presets ในป๊อปอัป) มีแถว **Auto switch**
+เหนือแถว Absorb สำหรับเปิด/ปิดราย preset:
+
+- **เปิดราย preset:** กดปุ่ม On/Off ในแถว Auto switch ของบอสนั้น (บันทึกใน `preset.auto`)
+- **trigger หลังตีโดนครั้งแรก:** ระบบดัก event ดาเมจของเกม (`XHDamageShow.Init`)
+  แล้วอ่านเป้าหมายกับ `monsterId` จาก object ของมอน/บอสนั้น การล็อกเป้าหรือเลือกเป้าเฉย ๆ
+  จะยังไม่สลับ
+- **สลับเต็มชุด:** เมื่อบอสที่ตีตรงกับ preset ที่เปิด Auto switch และยังไม่ได้ใช้ preset นั้นอยู่
+  จะสั่ง Apply แทนผู้ใช้ให้อัตโนมัติ: การ์ดในช่อง → Special Skills → Absorb
+  (ถ้าไม่ได้ตั้ง Absorb Plan ไว้ ใช้แผน Apocalypse Auto ของ Sky scheme ปัจจุบันเหมือนเดิม)
+- **เป้าไม่ตรง / ไม่ได้เปิด auto / เป้าหาย:** คงของเดิมไว้ ไม่ revert
+- **สั่งไม่สำเร็จ หรือเกมไม่ยอมให้เปลี่ยนกลางแบทเทิล:** ข้ามเป้านั้นไปเลย ไม่รอ ไม่ลองซ้ำ
+  (ดูเหตุผลใน log)
+- **ไม่ทำซ้ำ:** เป้าเดิมที่จัดการแล้ว และ preset เดียวกับที่เพิ่งใช้อยู่ จะไม่ Apply/Absorb ซ้ำ
+- **ไม่ตัดกลางทาง:** ถ้า Apply หรือ Absorb ยังทำงานอยู่ จะเก็บเฉพาะเป้าล่าสุดไว้ 1 เป้า
+  แล้วค่อยเช็กใหม่ตอนว่าง (ถ้าเป้านั้นตาย/หายไปแล้วจะทิ้ง)
+- **บอส `monsterId` เดียวกันหลาย content:** เลือก preset ตามลำดับ content ใน catalog
+  และ log รายการที่ชนกัน (`candidates=...`) ไว้
+- **ผลข้างเคียง:** ถ้าโดนหลายตัวพร้อมกัน (AoE) จะเลือกเป้าที่ lock อยู่ก่อนถ้าตรง ไม่งั้นเอาตัวแรกที่แมต
+  และถ้าเป้าเปลี่ยนระหว่าง Absorb จะทำรอบปัจจุบันให้จบก่อนแล้วค่อยสลับไปเป้าใหม่
+- ใช้ได้เฉพาะเมื่อฟีเจอร์ `boss_presets` เปิดอยู่ (รวมถึงผ่าน Guild Gate) และไม่ทำงานชนกับ
+  Apocalypse Auto หรือช่วงที่ `BattleStarted()` บล็อกอยู่
+- ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `BOSS_PRESETS_AUTO`
+  (`hook ready`, `hit`, `queued`, `applied`, `failed`, `skip`, `drop`, `probe`)
 
 ## Boss Presets Special Skills (v0.8.6+)
 
@@ -40,14 +67,16 @@
 
 ## Guild Gate (v0.8.4+)
 
-จำกัดการใช้งานฟีเจอร์ที่ rotnw-semicolon เพิ่ม/แก้ ให้เฉพาะตัวละครที่อยู่กิล `HorizOn`:
+จำกัดการใช้งานฟีเจอร์ที่ rotnw-semicolon เพิ่ม/แก้ ให้เฉพาะตัวละครที่อยู่กิล `HorizOn`
+และตัวละครข้อยกเว้นที่ระบุ `playerId` ไว้:
 
 - ตรวจจาก `RoleInfoModel.playerData.guildData.guildName` แบบตัดช่องว่างหัวท้ายและตรงตัวพิมพ์เล็ก/ใหญ่ (`HorizOn` เท่านั้น)
-- ค่าเริ่มต้นคือยังไม่ผ่าน (ซ่อนไว้ก่อน) จนกว่าจะยืนยันชื่อกิลได้; ไม่มีกิล/อ่านไม่ได้/ชื่ออื่น = ไม่ผ่าน
+- ข้อยกเว้น: `playerId = 60016915` ใช้ได้เสมอแม้อยู่กิลอื่นหรือไม่มีกิลเลย (ไม่ต้องเช็คกิล) — ถ้าสลับไปตัวละครอื่นที่ไม่ใช่ `HorizOn` และไม่ใช่ `60016915` จะถูกบล็อกทันที
+- ค่าเริ่มต้นคือยังไม่ผ่าน (ซ่อนไว้ก่อน) จนกว่าจะยืนยันชื่อกิลได้; ไม่มีกิล/อ่านไม่ได้/ชื่ออื่นที่ไม่ใช่ข้อยกเว้น = ไม่ผ่าน
 - เมื่อไม่ผ่าน: ปิดฟีเจอร์ `boss_presets`, `dismantle_filters`, `auto_target_select` ชั่วคราว (ไม่เขียนทับค่าตั้งเดิมของผู้ใช้), ซ่อนปุ่ม/panel ทั้งหมด, ซ่อนรายการใน BetterRTNW Settings และกัน `BRTNW.SetEnabled` ไม่ให้เปิดกลับ
 - Absorb-after-Boss จะไม่เริ่มทำงานถ้าไม่ผ่าน และหยุดทันทีถ้ากิลเปลี่ยนระหว่างทำงาน
 - เช็กซ้ำทุก 2 วินาทีตาม Own Guild Check; เปลี่ยนตัวละคร/ออกหรือเข้ากิลแล้วอัปเดตอัตโนมัติ
-- ดูสถานะได้จาก log คำว่า `GUILD_GATE allowed=0|1 guild=<ชื่อกิล>` (ไม่มีข้อความแจ้งในเกม)
+- ดูสถานะได้จาก log คำว่า `GUILD_GATE allowed=0|1 guild=<ชื่อกิล> playerId=<id>` (ไม่มีข้อความแจ้งในเกม)
 
 ## Unknown Loader Fallback (v0.8.4+, installer)
 
@@ -259,6 +288,13 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-29: build v0.9.2 เพิ่ม **Boss Presets Auto Switch** ต่อ preset:
+  หลังตีโดนบอสครั้งแรกจะ Apply การ์ด + Special Skills + Absorb ให้อัตโนมัติ,
+  เป้าที่ไม่ตรงคงของเดิม, สั่งไม่สำเร็จ/เกมไม่ให้สลับกลางแบทเทิลจะข้ามไปเลย,
+  เก็บเป้าล่าสุดไว้ 1 เป้าตอน Apply/Absorb ยังทำงานอยู่ และไม่ทำซ้ำกับเป้าเดิม;
+  เพิ่ม `boss.AbsorbBusy()` ใน bridge และเทสต์ `tools\test_boss_target_auto.py`
+  (12 scenarios) พร้อมรองรับอัปเกรดจาก loader v0.9.1 (`680CBF5C...`);
+  Guild Gate เพิ่มข้อยกเว้น `playerId 60016915` (ใช้ได้แม้ไม่มีกิล) และ log `GUILD_GATE` แสดง `playerId`
 - 2026-12-25: build v0.9.1 รองรับ BetterRTNW v0.1.7 ที่แพตช์ `BRTNW_Main` ใหม่
   (base hash `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`):
   build patch บน loader รุ่นใหม่แทน loader เดิม, ค้นหา proto index ของ Boss Presets / Dismantle Filters
@@ -330,14 +366,17 @@ BOSS_PRESETS_ABSORB rpc failed ...
 
 ### ไฟล์สำคัญ
 
-- `src\boss_presets.lua` - แหล่งที่มาของฟีเจอร์ Boss Presets ที่มี Absorb Plan
-  (planner UI, storage field `a` เป็นตาราง plan, API `M.Absorb` / `M.AbsorbDraft` /
-  `M.SetAbsorb`, `M.Plan` ส่ง `key`)
+- `src\boss_presets.lua` - แหล่งที่มาของฟีเจอร์ Boss Presets ที่มี Absorb Plan และ Auto Switch
+  (planner UI, storage field `a` เป็นตาราง plan และ `auto` เป็น flag ต่อ preset,
+  API `M.Absorb` / `M.AbsorbDraft` / `M.SetAbsorb`, `M.IsAuto` / `M.SetAuto` /
+  `M.AutoMatches` / `M.ApplyTo` / `M.Busy`, `M.Plan` ส่ง `key`;
+  hook `XHDamageShow.Init` เพื่อดักการตีโดนครั้งแรก)
 - `src\dismantle_filters.lua` - แหล่งที่มาของฟีเจอร์ Recycle & Dismantle Filters
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
-  ใช้ scheme ปัจจุบันเท่านั้น ไม่สลับ scheme) และ define ฟีเจอร์ Auto Target Select
+  ใช้ scheme ปัจจุบันเท่านั้น ไม่สลับ scheme และเปิด `boss.AbsorbBusy()` ให้ Auto Switch
+  รอ Absorb จบก่อนสลับรอบถัดไป) และ define ฟีเจอร์ Auto Target Select
   (`BRTNW.Define("auto_target_select", ...)`, hook `TargetListView.OnOpen` /
   `OnClose` / `RefreshTargetList`)
 - `dist\BRTNW_Main.bundle` - loader bundle ที่แพตช์แล้ว
@@ -350,7 +389,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
 - `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (25 scenarios)
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
-- `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan
+- `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan และ Auto switch flag
+- `tools\test_boss_target_auto.py` - ทดสอบ Auto Switch ใน Lua mock (12 scenarios:
+  first hit, per-preset flag, duplicate monsterId, pet/other caster, busy queue,
+  dead pending target, AbsorbBusy, failure/battle skip, manual apply, guild gate)
 - `tools\test_runtime_wrapper.py` - ทดสอบ wrapper + bridge ใน tolua.dll VM
 - `tools\load_with_tolua.py` - ตรวจว่า outer chunk โหลดได้ใน tolua.dll จริง
 - `standalone\app.py` - source ของโปรแกรม standalone installer/menu
@@ -359,28 +401,29 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.9.1)
+### Hash สำคัญของ build ปัจจุบัน (v0.9.2)
 
 - Standalone EXE SHA-256:
-  `7B10D8076217678846DE581709C83436F9423BEE1F2BB3F3A724824110CD3B9C`
+  `4EDD7723115E94FB0D531416F3EEA5529477B8717D11F5B7B261734CCF5D0FDA`
 - Base BetterRTNW loader SHA-256 (v0.1.7):
   `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `680CBF5C949A2117725A6F5003C0D9672A1B98440676E0F9DE6063FDD09E49D4`
+  `023637BE92AF317658B3A2D181F4A08D80B9AA666DAD10E55FD00BB162F94E11`
 - Boss Presets source SHA-256:
-  `5D7BF0275A12654FECB6B1ED896ED14F8663DB05F502E79B0582622F71A60296`
-- Boss Presets proto 40 SHA-256:
-  `5D731111DD80C562DC2DC75C5D8FA5BAED1001F87AAC7261D2C957A8F7AC31DE`
+  `0012DB316E79DDD2C8F12DFECED28FA6086D64FC64FA60C8B052588067533412`
+- Boss Presets proto 39 SHA-256:
+  `7EB58E352132C09D0249CE136F02445322118BC25BE63015946517E906E159A4`
 - Dismantle Filters source SHA-256:
-  `E1CA03BCABBA13C1B9762B8A677D3783F39EBCF609730ED3919E015951D5DDA4`
-- Dismantle Filters proto 42 SHA-256:
+  `DE9D6E153F8210C7BBCE273E51AB78EE95D8989B837D06A2AF24D9A70D92F138`
+- Dismantle Filters proto 41 SHA-256:
   `4B5786AD931AEEC26754C4A259A728D12D49B4F716B0C175E294F9628E85BF89`
   (size 37090)
 - Bridge wrapper SHA-256:
-  `75C342D4A6DBCC5FD47CC535E33F11273F013D73146D4F7873865A20F74A1E14`
+  `FDA4B4A59BAA77D332F9640DF5A742A2F631186227016010E231A954E15B9437`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `680CBF5C949A2117725A6F5003C0D9672A1B98440676E0F9DE6063FDD09E49D4` (v0.9.1)
   - `330898925532A76DEC4848952707CCC611C3AA2ACAB8554085A7DFF51F22909A` (v0.9.0)
   - `0371E87615863075487C22365B27B4479A6160840056CFCA3A127C14FA0DE4C1` (v0.8.9)
   - `4DD65086D877B668C50C15B93A09EEB085F8DCD2F10A4EA4638372ACBF9DDE3F` (v0.8.8)
@@ -426,6 +469,7 @@ $env:RTNW_LUA544_PYTHON = "D:\BetterRTNW-win-x64\tools\py310\python\python.exe"
 python tools\test_bridge.py
 python tools\test_target_auto.py
 python tools\test_boss_presets.py
+python tools\test_boss_target_auto.py
 python tools\build_patch.py
 python tools\verify_bundle.py
 python tools\test_runtime_wrapper.py

@@ -76,7 +76,7 @@ def main() -> int:
             break
     assert source_backup is not None, "original loader backup missing or invalid"
 
-    work = Path(tempfile.mkdtemp(prefix="brtnw-installer-test-", dir=r"C:\Users\thana\AppData\Local\Temp\opencode"))
+    work = Path(tempfile.mkdtemp(prefix="brtnw-installer-test-"))
     fake_local = work / "localappdata"
     fake_local.mkdir()
     env = os.environ.copy()
@@ -107,7 +107,7 @@ def main() -> int:
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--install")
         assert rc == 0 and sha256_file(target6) == patched_hash
-        assert "v0.9.1" in out
+        assert "v0.9.2" in out
         print("PASS install idempotent")
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--verify")
@@ -200,7 +200,7 @@ def main() -> int:
 
         # 6. Version and online update check against a local mock GitHub release API.
         rc, out, err = run(exe, env, "--version")
-        assert rc == 0 and "0.9.1" in out, (rc, out, err)
+        assert rc == 0 and "0.9.2" in out, (rc, out, err)
 
         fake_exe = b"MZ" + b"fake-exe-payload" * 20
         fake_sha = hashlib.sha256(fake_exe).hexdigest().upper()
