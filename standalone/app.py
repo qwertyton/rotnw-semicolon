@@ -25,7 +25,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-APP_VERSION = "0.9.2"
+APP_VERSION = "0.9.3"
 APP_TITLE = "rotnw-semicolon"
 BUNDLE_FILENAME = "BRTNW_Main.bundle"
 BASE_BACKUP_FILENAME = "base-BRTNW_Main.bundle"

@@ -76,7 +76,7 @@ patched = s1["Main.lua"]
 wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
 dismantle_path = ROOT / "src" / "dismantle_filters.lua"
-assert META["featureVersion"] == "0.9.2"
+assert META["featureVersion"] == "0.9.3"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]

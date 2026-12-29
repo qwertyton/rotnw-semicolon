@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.9.2)
+# rotnw-semicolon (v0.9.3)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -288,6 +288,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-29: build v0.9.3 แก้ Auto switch ไม่ทำงานในเกมจริง: เปลี่ยนจาก `F:After(XHDamageShow, "Init")`
+  ที่ล้มเหลวเพราะ loader ไม่มี fingerprint `XHDamageShow|Init` เป็นการ wrap `Display.Init` ตรง ๆ
+  (คงผลลัพธ์เดิมทุกค่าและกัน error ใน callback ไม่ให้กระทบเกม) พร้อมอัปเดตเทสต์ให้จำลอง error fingerprint
 - 2026-12-29: build v0.9.2 เพิ่ม **Boss Presets Auto Switch** ต่อ preset:
   หลังตีโดนบอสครั้งแรกจะ Apply การ์ด + Special Skills + Absorb ให้อัตโนมัติ,
   เป้าที่ไม่ตรงคงของเดิม, สั่งไม่สำเร็จ/เกมไม่ให้สลับกลางแบทเทิลจะข้ามไปเลย,
@@ -401,20 +404,20 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.9.2)
+### Hash สำคัญของ build ปัจจุบัน (v0.9.3)
 
 - Standalone EXE SHA-256:
-  `4EDD7723115E94FB0D531416F3EEA5529477B8717D11F5B7B261734CCF5D0FDA`
+  `E29EEDF6E5309114096DB601807AA31CE0AE05F7E1AF002D739A370E5991866E`
 - Base BetterRTNW loader SHA-256 (v0.1.7):
   `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `023637BE92AF317658B3A2D181F4A08D80B9AA666DAD10E55FD00BB162F94E11`
+  `28615CF8738BE9E05B9F938A63F413DEA7ADD058ED699DDB47403FB721F2CC0B`
 - Boss Presets source SHA-256:
-  `0012DB316E79DDD2C8F12DFECED28FA6086D64FC64FA60C8B052588067533412`
+  `15FA84FD1BDEEAF5B6D7BAF856259B721E484938F219168FDDC454219081EA76`
 - Boss Presets proto 39 SHA-256:
-  `7EB58E352132C09D0249CE136F02445322118BC25BE63015946517E906E159A4`
+  `DDE3EAF33DCF5E26182FB95E0CF83FDBE0F141D039CC7C2A6229C0F59CB296E0`
 - Dismantle Filters source SHA-256:
   `DE9D6E153F8210C7BBCE273E51AB78EE95D8989B837D06A2AF24D9A70D92F138`
 - Dismantle Filters proto 41 SHA-256:
@@ -423,6 +426,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - Bridge wrapper SHA-256:
   `FDA4B4A59BAA77D332F9640DF5A742A2F631186227016010E231A954E15B9437`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `023637BE92AF317658B3A2D181F4A08D80B9AA666DAD10E55FD00BB162F94E11` (v0.9.2)
   - `680CBF5C949A2117725A6F5003C0D9672A1B98440676E0F9DE6063FDD09E49D4` (v0.9.1)
   - `330898925532A76DEC4848952707CCC611C3AA2ACAB8554085A7DFF51F22909A` (v0.9.0)
   - `0371E87615863075487C22365B27B4479A6160840056CFCA3A127C14FA0DE4C1` (v0.8.9)

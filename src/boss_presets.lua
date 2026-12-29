@@ -2319,22 +2319,29 @@ BRTNW.Define("boss_presets", function(F)
   end
 
   local function autoInstallHook(Display)
-    if "table" ~= type(Display) or Display.__BRTNW_TARGET_AUTO_HOOK then
+    if "table" ~= type(Display) or rawget(Display, "__BRTNW_TARGET_AUTO_HOOK") then
       return
     end
-    Display.__BRTNW_TARGET_AUTO_HOOK = true
-    if type(Display.Init) ~= "function" or type(F.After) ~= "function" then
+    local original = Display.Init
+    if type(original) ~= "function" then
       autoLog("hook unavailable XHDamageShow.Init")
       return
     end
-    local ok, err = pcall(function()
-      F:After(Display, "Init", autoOnHit, {always = true})
-    end)
-    if ok then
-      autoLog("hook ready XHDamageShow.Init")
-    else
-      autoLog("hook error XHDamageShow.Init " .. tostring(err))
+    -- Wrap Init directly instead of F:After: BetterRTNW's fingerprint table does
+    -- not include XHDamageShow|Init, so F:After fails with "no fingerprint".
+    Display.__BRTNW_TARGET_AUTO_HOOK = true
+    Display.Init = function(self, ...)
+      local results = table.pack(original(self, ...))
+      local ok, err = pcall(autoOnHit, results, self, ...)
+      if not ok then
+        autoHookErrors = autoHookErrors + 1
+        if autoHookErrors <= 5 then
+          autoLog("hook error XHDamageShow.Init " .. tostring(err))
+        end
+      end
+      return table.unpack(results, 1, results.n)
     end
+    autoLog("hook ready XHDamageShow.Init")
   end
 
   autoController.beforeManualApply = function()

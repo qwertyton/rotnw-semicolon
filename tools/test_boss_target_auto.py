@@ -154,7 +154,7 @@ OperateModel = setmetatable({}, {
 
 env.fakeDisplay = {
   Init = function(self, a, b, c)
-    return "original-result"
+    return "original-result", nil, "extra-result"
   end,
 }
 
@@ -183,6 +183,9 @@ BRTNW = {
         return true
       end,
       After = function(self, holder, key, fn)
+        if holder == env.fakeDisplay and key == "Init" then
+          error("no fingerprint for MainGame/BattleLibs/Damage/XHDamageShow|Init")
+        end
         local original = holder[key]
         if type(original) ~= "function" then
           return nil
@@ -319,6 +322,20 @@ end
 env:loadModule("MainGame/BattleLibs/Damage/XHDamageShow", env.fakeDisplay)
 assert(type(env.fakeDisplay.Init) == "function", "Init wrapper not installed")
 assert(env:hasLog("BOSS_PRESETS_AUTO hook ready XHDamageShow.Init"), "hook ready log missing")
+do
+  env.feature.active = false
+  local a, b, c = env.fakeDisplay:Init({}, nil, {})
+  env.feature.active = true
+  assert(a == "original-result" and b == nil and c == "extra-result",
+    "Init wrapper must preserve all original results")
+  -- Loading the module again must not double-wrap Init.
+  local wrapped = env.fakeDisplay.Init
+  env.moduleLists["MainGame/BattleLibs/Damage/XHDamageShow"] = {function(Display)
+    assert(rawget(Display, "__BRTNW_TARGET_AUTO_HOOK") == true, "hook marker missing")
+  end}
+  env:loadModule("MainGame/BattleLibs/Damage/XHDamageShow", env.fakeDisplay)
+  assert(env.fakeDisplay.Init == wrapped, "Init must be wrapped only once")
+end
 
 function env:reset(autoKeys)
   self.feature.active = true
