@@ -385,6 +385,63 @@ M.ApplyHotkey, UnityEngine.Input, UnityEngine.KeyCode = oldPollApply, oldInput, 
 UIManager, Window = oldUIManager, oldWindow
 M.Busy, M.BattleStarted, M.PlanHotkey, M.Run, BRTNW.Log = oldApplyBusy, oldApplyBattle, oldApplyPlan, oldApplyRun, oldApplyLog
 
+-- User-defined Absorb templates: save, use, copy, delete, max 10, per player.
+local tpl, tplErr = M.SaveAbsorbTemplate("  Boss A  ", {
+  p = {["4"] = {"a1", "=a2"}, ["6a"] = {"a3"}},
+  q = {["6"] = true},
+  h = false, s = true, f = false,
+})
+assert(tpl ~= nil and tplErr == nil, "template saved")
+assert_equal(tpl.name, "Boss A", "template name trimmed")
+assert_equal(tpl.plan.p["4"][1], "a1", "template slot 4")
+assert_equal(tpl.plan.p["4"][2], "=a2", "template tie")
+assert_equal(tpl.plan.q["6"], true, "template quality")
+assert_equal(tpl.plan.q["5"], false, "template quality false")
+assert_equal(tpl.plan.h, false, "template h")
+assert_equal(#M.AbsorbTemplates(), 1, "one template")
+assert_equal(M.AbsorbTemplateAt(1).name, "Boss A", "template at index")
+assert_equal(M.AbsorbTemplateAt(2), nil, "template out of range")
+
+local copied, copyErr = M.CopyAbsorbTemplate(1, "Boss B")
+assert(copied ~= nil and copyErr == nil, "template copied")
+assert_equal(copied.name, "Boss B", "copy name")
+assert_equal(copied.plan.p["6a"][1], "a3", "copy plan")
+assert_equal(#M.AbsorbTemplates(), 2, "two templates after copy")
+local dup, dupErr = M.CopyAbsorbTemplate(1, "Boss B")
+assert(dup == nil and dupErr == "name exists", "copy rejects duplicate name")
+
+-- Save same name updates existing template without consuming another slot.
+local updated = assert(M.SaveAbsorbTemplate("Boss A", {p = {["7"] = {"a9"}}}))
+assert_equal(updated.name, "Boss A", "save upsert name")
+assert_equal(#M.AbsorbTemplates(), 2, "save upsert keeps count")
+assert_equal(M.AbsorbTemplateAt(1).plan.p["7"][1], "a9", "save upsert plan")
+-- Copy is a snapshot, not linked to the source template.
+M.SaveAbsorbTemplate("Boss A", {p = {["8"] = {"a10"}}})
+assert_equal(M.AbsorbTemplateAt(2).plan.p["6a"][1], "a3", "copy snapshot independent")
+
+for i = 3, 10 do
+  assert(M.SaveAbsorbTemplate("T" .. tostring(i), {p = {["5"] = {"a" .. tostring(i)}}}), "template " .. i)
+end
+assert_equal(#M.AbsorbTemplates(), 10, "ten templates")
+local full, fullErr = M.SaveAbsorbTemplate("T11", {p = {["5"] = {"x"}}})
+assert(full == nil and fullErr == "max templates", "template limit enforced")
+local fullCopy, fullCopyErr = M.CopyAbsorbTemplate(1, "Boss C")
+assert(fullCopy == nil and fullCopyErr == "max templates", "copy limit enforced")
+assert_equal(M.DeleteAbsorbTemplate(2), true, "delete template")
+assert_equal(#M.AbsorbTemplates(), 9, "nine after delete")
+assert_equal(M.DeleteAbsorbTemplate(99), false, "delete missing")
+local copied2, copyErr2 = M.CopyAbsorbTemplate(1, "Boss C")
+assert(copied2 ~= nil and copyErr2 == nil, "copy after delete")
+assert_equal(#M.AbsorbTemplates(), 10, "ten after copy")
+local blank, blankErr = M.SaveAbsorbTemplate("   ", {p = {}})
+assert(blank == nil and blankErr == "name required", "template name required")
+local tdata = JsonDecode(PREFS["BRTNW_AbsorbTemplates_54321"])
+assert(tdata and type(tdata.t) == "table", "templates persisted")
+assert_equal(#tdata.t, 10, "persisted template count")
+assert_equal(tdata.t[1].n, "Boss A", "persisted template name")
+assert_equal(tdata.t[1].p.p["8"][1], "a10", "persisted template plan")
+assert_equal(M.AbsorbTemplateAt(10).name, "Boss C", "last copied template")
+
 return "BOSS PRESETS STORAGE TESTS PASSED"
 '''
 )

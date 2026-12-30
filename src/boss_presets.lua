@@ -1,5 +1,8 @@
 BRTNW.Define("boss_presets", function(F)
   local k_StoreKey = "BRTNW_BossPresets_"
+  local k_TemplateStoreKey = "BRTNW_AbsorbTemplates_"
+  local k_MaxAbsorbTemplates = 10
+  local k_MaxTemplateNameLen = 32
   local TEXT = {
     title = "Boss Presets",
     popupTitle = "Boss Preset",
@@ -26,6 +29,19 @@ BRTNW.Define("boss_presets", function(F)
     absorbReplaceHelp = "On: a trait that is not on your list is swapped out for a wanted one, even if the wanted one has lower quality.\nOff: such a trait is kept when the wanted one has lower quality.",
     absorbStellarHelp = "On: Auto may take a higher quality trait from further down your list when that raises the slot's Stellar Power.\nOff: only traits in your list order are taken.",
     absorbHelp = "Pick the traits you want each gear slot to absorb for this Boss Preset, best first. Apply uses the current Sky scheme and does not switch schemes.\n\n= links a trait to the one above: when there is no room for both, the higher quality one is kept, then the higher value.\n\nStarcore traits: only traits of these qualities are taken.\nIf no traits are configured for this Boss Preset, Apocalypse Auto's own plan for the current scheme is used.",
+    templates = "Templates",
+    templatesTitle = "Absorb Templates",
+    templateSave = "Save current as template",
+    templateUse = "Use",
+    templateCopy = "Copy",
+    templateDelete = "Delete",
+    templateName = "Template name",
+    templateSaveOk = "Save",
+    templateCancel = "Cancel",
+    templateEmpty = "No templates saved yet.",
+    templateFull = "Maximum 10 templates.",
+    templateNameRequired = "Please enter a template name.",
+    templateNameExists = "That template name already exists.",
     stunts = "Special Skills",
     cards = "Cards",
     auto = "Auto",
@@ -350,6 +366,141 @@ BRTNW.Define("boss_presets", function(F)
       preset.a = nil
     end
     M.Save()
+  end
+
+  local templateStore
+  local function templateStoreKey()
+    return k_TemplateStoreKey .. tostring(RoleInfoModel.playerData.playerId)
+  end
+
+  local function normalizeTemplateName(name)
+    local text = tostring(name or "")
+    text = string.gsub(text, "^%s+", "")
+    text = string.gsub(text, "%s+$", "")
+    if #text > k_MaxTemplateNameLen then
+      text = string.sub(text, 1, k_MaxTemplateNameLen)
+    end
+    return text
+  end
+
+  local function loadTemplateData()
+    local key = templateStoreKey()
+    if nil ~= templateStore and templateStore.key == key then
+      return templateStore.data
+    end
+    local data
+    if prefs().HasKey(key) then
+      local ok, value = pcall(JsonDecode, prefs().GetString(key))
+      if ok and "table" == type(value) then
+        data = value
+      end
+    end
+    data = data or {}
+    local list = {}
+    for _, item in ipairs(type(data.t) == "table" and data.t or {}) do
+      local name = normalizeTemplateName(type(item) == "table" and item.n or "")
+      local plan = type(item) == "table" and normalizeAbsorb(item.p) or nil
+      if "" ~= name and nil ~= plan and #list < k_MaxAbsorbTemplates then
+        list[#list + 1] = {n = name, p = plan}
+      end
+    end
+    data = {t = list}
+    templateStore = {key = key, data = data}
+    return data
+  end
+
+  local function saveTemplateData(data)
+    local key = templateStoreKey()
+    templateStore = {key = key, data = data}
+    prefs().SetString(key, JsonEncode({t = data.t}))
+    prefs().Save()
+  end
+
+  function M.AbsorbTemplates()
+    local data = loadTemplateData()
+    local out = {}
+    for index, item in ipairs(data.t) do
+      out[index] = {name = item.n, plan = normalizeAbsorb(item.p)}
+    end
+    return out
+  end
+
+  function M.AbsorbTemplateAt(index)
+    local list = M.AbsorbTemplates()
+    local item = list[tonumber(index) or -1]
+    if nil == item then
+      return nil
+    end
+    return item
+  end
+
+  function M.SaveAbsorbTemplate(name, plan)
+    local cleanName = normalizeTemplateName(name)
+    if "" == cleanName then
+      return nil, "name required"
+    end
+    local cleanPlan = normalizeAbsorb(plan)
+    if nil == cleanPlan then
+      return nil, "invalid plan"
+    end
+    local data = loadTemplateData()
+    local at
+    for index, item in ipairs(data.t) do
+      if item.n == cleanName then
+        at = index
+        break
+      end
+    end
+    if nil == at then
+      if #data.t >= k_MaxAbsorbTemplates then
+        return nil, "max templates"
+      end
+      at = #data.t + 1
+      data.t[at] = {n = cleanName}
+    end
+    data.t[at].n = cleanName
+    data.t[at].p = cleanPlan
+    saveTemplateData(data)
+    return M.AbsorbTemplateAt(at)
+  end
+
+  function M.DeleteAbsorbTemplate(index)
+    local at = tonumber(index)
+    if nil == at then
+      return false
+    end
+    local data = loadTemplateData()
+    if nil == data.t[at] then
+      return false
+    end
+    table.remove(data.t, at)
+    saveTemplateData(data)
+    return true
+  end
+
+  function M.CopyAbsorbTemplate(index, newName)
+    local at = tonumber(index)
+    local data = loadTemplateData()
+    local source = at and data.t[at] or nil
+    if nil == source then
+      return nil, "not found"
+    end
+    local cleanName = normalizeTemplateName(newName)
+    if "" == cleanName then
+      return nil, "name required"
+    end
+    for _, item in ipairs(data.t) do
+      if item.n == cleanName then
+        return nil, "name exists"
+      end
+    end
+    if #data.t >= k_MaxAbsorbTemplates then
+      return nil, "max templates"
+    end
+    local plan = normalizeAbsorb(source.p)
+    data.t[#data.t + 1] = {n = cleanName, p = plan}
+    saveTemplateData(data)
+    return M.AbsorbTemplateAt(#data.t)
   end
 
   function M.IsAuto(key)
@@ -2674,6 +2825,8 @@ BRTNW.Define("boss_presets", function(F)
     K.textType = typeof(SGEngine.UI.SGText)
     K.shapeType = typeof(SGEngine.UI.SGRoundedRect)
     K.buttonType = typeof(SGEngine.UI.SGButton)
+    K.inputType = typeof(SGEngine.UI.SGInputField)
+    K.font = font
     K.outlineType = typeof(SGEngine.UI.SGOutlineBetter)
     K.TextAnchor = UnityEngine.TextAnchor
     K.Core = Core
@@ -3301,6 +3454,29 @@ BRTNW.Define("boss_presets", function(F)
 
     local absorbPlanner
     local drawAbsorbPlanner
+    local drawTemplates
+
+    local function uniqueTemplateName(base)
+      local used = {}
+      for _, item in ipairs(M.AbsorbTemplates()) do
+        used[item.name] = true
+      end
+      local root = tostring(base or "Template")
+      local function build(suffix)
+        local text = root
+        if #text + #suffix > k_MaxTemplateNameLen then
+          text = string.sub(text, 1, math.max(1, k_MaxTemplateNameLen - #suffix))
+        end
+        return text .. suffix
+      end
+      local name = build(" copy")
+      local n = 2
+      while used[name] do
+        name = build(" copy" .. tostring(n))
+        n = n + 1
+      end
+      return name
+    end
 
     local function closeAbsorbPlanner()
       if nil ~= absorbPlanner then
@@ -3334,7 +3510,100 @@ BRTNW.Define("boss_presets", function(F)
       local listGo, listRect, _, listScroll = K.scroll(frameGo.transform, 380, 210, 1010, 620)
       p.list = K.layer(listGo.transform)
       p.listRect, p.listScroll = listRect, listScroll
+      local D = dracula()
+      local tplRoot, tplRect = K.node("Templates", root.transform)
+      K.centered(tplRect, 0, 0)
+      p.tplRoot = tplRoot
+      local tplDimGo, tplDimRect = K.node("Dim", tplRoot.transform)
+      K.centered(tplDimRect, 6000, 4000)
+      local tplDim = K.Core.GetOrAddComponent(tplDimGo, K.shapeType)
+      tplDim.color = W.dim
+      tplDim.raycastTarget = true
+      K.blocker(tplDimGo, function()
+        p.closeTemplates()
+      end)
+      local tplFrameGo, tplFrameRect = K.node("Window", tplRoot.transform)
+      K.centered(tplFrameRect, 1120, 960)
+      local tplFrame = K.Core.GetOrAddComponent(tplFrameGo, K.shapeType)
+      tplFrame.color = D.bg
+      tplFrame.raycastTarget = true
+      K.blocker(tplFrameGo)
+      p.tplLayer = K.layer(tplFrameGo.transform)
+      local fieldGo, fieldRect = K.node("TemplateNameField", tplFrameGo.transform)
+      fieldRect.anchorMin = Vector2.New(0, 1)
+      fieldRect.anchorMax = Vector2.New(0, 1)
+      fieldRect.pivot = Vector2.New(0, 1)
+      fieldRect.sizeDelta = Vector2.New(1000, 72)
+      fieldRect.anchoredPosition = Vector2.New(60, -180)
+      local fieldBg = K.Core.GetOrAddComponent(fieldGo, K.imageType)
+      fieldBg.color = D.current
+      fieldBg.raycastTarget = true
+      local textGo, textRect = K.node("Text", fieldGo.transform)
+      textRect.anchorMin = Vector2.New(0, 0)
+      textRect.anchorMax = Vector2.New(1, 1)
+      textRect.offsetMin = Vector2.New(18, 6)
+      textRect.offsetMax = Vector2.New(-18, -6)
+      local text = K.Core.GetOrAddComponent(textGo, K.textType)
+      text.localizationKey = 2147483646
+      text.font = K.font
+      text.fontSize = 30
+      text.color = D.fg
+      text.alignment = K.TextAnchor.MiddleLeft
+      text.supportRichText = false
+      text.raycastTarget = false
+      text.text = ""
+      local phGo, phRect = K.node("Placeholder", fieldGo.transform)
+      phRect.anchorMin = Vector2.New(0, 0)
+      phRect.anchorMax = Vector2.New(1, 1)
+      phRect.offsetMin = Vector2.New(18, 6)
+      phRect.offsetMax = Vector2.New(-18, -6)
+      local placeholder = K.Core.GetOrAddComponent(phGo, K.textType)
+      placeholder.localizationKey = 2147483646
+      placeholder.font = K.font
+      placeholder.fontSize = 30
+      placeholder.color = D.comment
+      placeholder.alignment = K.TextAnchor.MiddleLeft
+      placeholder.supportRichText = false
+      placeholder.raycastTarget = false
+      placeholder.text = TEXT.templateName
+      local field = K.Core.GetOrAddComponent(fieldGo, K.inputType)
+      field.textComponent = text
+      field.placeholder = placeholder
+      pcall(function()
+        field.characterLimit = k_MaxTemplateNameLen
+      end)
+      field.text = ""
+      pcall(function()
+        field.onValueChanged:AddListener(function(value)
+          if nil ~= p.tplState then
+            p.tplState.name = tostring(value or "")
+          end
+        end)
+      end)
+      p.tplFieldGo, p.tplFieldRect, p.tplInput = fieldGo, fieldRect, field
+      p.tplState = {mode = "list", editIndex = nil, name = "", error = ""}
+      p.tplRoot:SetActive(false)
+      fieldGo:SetActive(false)
+      p.tplRoot.transform:SetAsLastSibling()
+      function p.openTemplates()
+        p.tplState.mode = "list"
+        p.tplState.editIndex = nil
+        p.tplState.name = ""
+        p.tplState.error = ""
+        p.tplFieldGo:SetActive(false)
+        p.tplRoot:SetActive(true)
+        p.tplRoot.transform:SetAsLastSibling()
+        p.drawTemplates()
+      end
+      function p.closeTemplates()
+        p.tplRoot:SetActive(false)
+        p.tplFieldGo:SetActive(false)
+      end
+      p.drawTemplates = function()
+        drawTemplates(p)
+      end
       function p.close()
+        p.closeTemplates()
         closeAbsorbPlanner()
       end
       function p.setMode(mode)
@@ -3355,6 +3624,151 @@ BRTNW.Define("boss_presets", function(F)
       end
       absorbPlanner = p
       return p
+    end
+
+    drawTemplates = function(p)
+      local L = p.tplLayer
+      local D = dracula()
+      local TA = TextAnchor
+      local st = p.tplState
+      local function addBtn(roleName, x, y, w, h, label, bg, fg, onClick, size)
+        L:box(roleName, x, y, w, h, bg, onClick)
+        L:label(x, y, w, h, label, size or 28, fg or D.fg, TA.MiddleCenter, true)
+      end
+      local function nameError(err)
+        if "name required" == err then
+          return TEXT.templateNameRequired
+        elseif "max templates" == err then
+          return TEXT.templateFull
+        elseif "name exists" == err then
+          return TEXT.templateNameExists
+        end
+        return tostring(err)
+      end
+      local function activateField()
+        p.tplFieldGo:SetActive(true)
+        pcall(function()
+          p.tplInput.text = st.name or ""
+        end)
+        pcall(function()
+          p.tplInput:ActivateInputField()
+        end)
+      end
+      L:begin()
+      L:box(nil, 0, 0, 1120, 90, D.current)
+      L:box(nil, 0, 84, 1120, 6, D.purple)
+      L:label(0, 0, 1120, 90, TEXT.templatesTitle, 40, D.pink, TA.MiddleCenter)
+      addBtn("templateClose", 1030, 0, 90, 90, "X", C.clear, D.red, function()
+        p.closeTemplates()
+      end, 44)
+      if "list" == st.mode then
+        p.tplFieldGo:SetActive(false)
+        local items = M.AbsorbTemplates()
+        if 0 == #items then
+          L:label(40, 150, 1040, 80, TEXT.templateEmpty, 32, D.comment, TA.MiddleCenter)
+        else
+          for index, item in ipairs(items) do
+            local rowY = 110 + (index - 1) * 68
+            L:box(nil, 20, rowY, 1080, 60, D.current)
+            L:label(40, rowY, 500, 60, tostring(item.name), 28, D.fg, TA.MiddleLeft, true)
+            addBtn("templateUse:" .. index, 560, rowY + 5, 160, 50, TEXT.templateUse, D.green, D.bg, function()
+              local tpl = M.AbsorbTemplateAt(index)
+              if nil == tpl then
+                return
+              end
+              p.draft = normalizeAbsorb(tpl.plan) or absorbDefaults()
+              p.mode = "list"
+              p.closeTemplates()
+              p.draw()
+            end, 26)
+            addBtn("templateCopy:" .. index, 730, rowY + 5, 160, 50, TEXT.templateCopy, D.cyan, D.bg, function()
+              local tpl = M.AbsorbTemplateAt(index)
+              if nil == tpl then
+                return
+              end
+              st.mode = "copy"
+              st.editIndex = index
+              st.name = uniqueTemplateName(tpl.name)
+              st.error = ""
+              activateField()
+              p.drawTemplates()
+            end, 26)
+            addBtn("templateDelete:" .. index, 900, rowY + 5, 180, 50, TEXT.templateDelete, D.red, D.bg, function()
+              M.DeleteAbsorbTemplate(index)
+              st.error = ""
+              p.drawTemplates()
+            end, 26)
+          end
+        end
+        local full = #items >= k_MaxAbsorbTemplates
+        addBtn("templateSaveCurrent", 40, 815, 360, 70, TEXT.templateSave,
+          full and D.comment or D.purple, D.bg, function()
+            if full then
+              st.error = TEXT.templateFull
+              p.drawTemplates()
+              return
+            end
+            st.mode = "save"
+            st.editIndex = nil
+            st.name = ""
+            st.error = ""
+            activateField()
+            p.drawTemplates()
+          end, 28)
+        L:label(420, 815, 620, 70, tostring(#items) .. "/" .. tostring(k_MaxAbsorbTemplates),
+          26, D.comment, TA.MiddleLeft)
+        if "" ~= tostring(st.error or "") then
+          L:label(40, 892, 1040, 42, tostring(st.error), 26, D.red, TA.MiddleLeft, true)
+        end
+      else
+        local isCopy = "copy" == st.mode
+        L:label(40, 112, 1040, 54, isCopy and "Copy template - enter a new name" or TEXT.templateSave,
+          32, D.fg, TA.MiddleLeft, true)
+        p.tplFieldGo:SetActive(true)
+        if "" ~= tostring(st.error or "") then
+          L:label(40, 300, 1040, 44, tostring(st.error), 26, D.red, TA.MiddleLeft, true)
+        end
+        addBtn("templateNameOk", 320, 360, 220, 70, TEXT.templateSaveOk, D.green, D.bg, function()
+          local name = ""
+          pcall(function()
+            name = p.tplInput.text or ""
+          end)
+          if "" == name then
+            name = st.name or ""
+          end
+          local result, err
+          if isCopy then
+            result, err = M.CopyAbsorbTemplate(st.editIndex, name)
+          else
+            result, err = M.SaveAbsorbTemplate(name, p.draft)
+          end
+          if nil == result then
+            st.error = nameError(err)
+            p.drawTemplates()
+            return
+          end
+          st.mode = "list"
+          st.editIndex = nil
+          st.name = ""
+          st.error = ""
+          p.tplFieldGo:SetActive(false)
+          p.drawTemplates()
+        end, 28)
+        addBtn("templateNameCancel", 570, 360, 220, 70, TEXT.templateCancel, D.current, D.fg, function()
+          st.mode = "list"
+          st.editIndex = nil
+          st.name = ""
+          st.error = ""
+          p.tplFieldGo:SetActive(false)
+          p.drawTemplates()
+        end, 28)
+      end
+      L:finish()
+      if not p.tplFieldGo.activeSelf then
+        p.tplFieldGo:SetActive(false)
+      else
+        p.tplFieldGo.transform:SetAsLastSibling()
+      end
     end
 
     local function currentAbsorbSlotKey()
@@ -3384,6 +3798,7 @@ BRTNW.Define("boss_presets", function(F)
 
     local function openAbsorbPlanner(key)
       local p = ensureAbsorbPlanner()
+      p.closeTemplates()
       p.key = key
       p.draft = M.AbsorbDraft(key)
       p.slotKey = currentAbsorbSlotKey()
@@ -3442,6 +3857,13 @@ BRTNW.Define("boss_presets", function(F)
             p.setMode("list")
           end, 30)
       end
+      addButton(L, "absorbTemplates", 40, 860, 300, 80, TEXT.templates, D.cyan, D.bg, function()
+        xpcall(function()
+          p.openTemplates()
+        end, function(err)
+          BRTNW.Log("BOSS_PRESETS_ABSORB_TEMPLATES " .. debug.traceback(err))
+        end)
+      end, 30)
 
       if type(draft.q) ~= "table" then
         draft.q = {}
@@ -3942,6 +4364,11 @@ BRTNW.Define("boss_presets", function(F)
         end
         for _, r in ipairs(absorbPlanner.list.roles) do
           list[#list + 1] = r
+        end
+        if nil ~= absorbPlanner.tplLayer then
+          for _, r in ipairs(absorbPlanner.tplLayer.roles) do
+            list[#list + 1] = r
+          end
         end
       end
       return list

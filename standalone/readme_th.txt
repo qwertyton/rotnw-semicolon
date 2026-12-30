@@ -62,6 +62,8 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
   และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
   ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
+- v0.9.8: เพิ่ม Absorb Templates ในหน้า Absorb Plan: บันทึก/ตั้งชื่อ template เองได้สูงสุด 10 รายการ,
+  กด Use เพื่อเติม config ทั้งชุด, Copy หรือ Delete ได้ ใช้ร่วมกันทั้ง Boss Presets และ Hotkey Presets
 - v0.9.7: เพิ่ม Hotkey Presets ผูกกับ Ctrl+1..Ctrl+9: ตั้งค่า Cards รายช่อง (เลือกการ์ดเจาะจง),
   Special Skills รายช่อง (เลือก skill เจาะจง) และ Absorb Plan; กด hotkey แล้ว Apply ครบ
   Cards → Special Skills → Absorb โดยไม่เลือก Content/Boss
