@@ -77,7 +77,7 @@ wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
 apocalypse_path = ROOT / "src" / "apocalypse_auto.lua"
 dismantle_path = ROOT / "src" / "dismantle_filters.lua"
-assert META["featureVersion"] == "0.9.5"
+assert META["featureVersion"] == "0.9.6"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]

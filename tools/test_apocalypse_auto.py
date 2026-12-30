@@ -240,4 +240,22 @@ assert got == [
 ], got
 assert 'G4' not in [new for _, new, _, _ in moves]
 
+# 8. Special seasonal traits are still taken first in the plan, even when a
+# lower-quality seasonal roll competes with higher-quality normal traits.
+state = g.make_state(g.old_slot('orig', 5), table([
+    g.make_inst(1, 'S1', 5, False, True, 10, 100, 301, 1),
+    g.make_inst(2, 'G1', 6, False, True, 11, 10, 302, 0),
+    g.make_inst(3, 'G2', 6, False, True, 12, 20, 303, 0),
+    g.make_inst(4, 'G3', 6, False, True, 13, 30, 304, 0),
+    g.make_inst(5, 'G4', 6, False, True, 14, 40, 305, 0),
+]))
+moves = run_slot(
+    state,
+    table(['S1', '=G1', '=G2', '=G3', '=G4']),
+    {'f': True},
+)
+got = sorted((new, q, v) for _, new, q, v in moves)
+assert ('S1', 5, 100) in got, got
+assert [new for new, _, _ in got] == ['G2', 'G3', 'G4', 'S1'], got
+
 print('ALL APOCALYPSE AUTO TESTS PASSED')

@@ -873,7 +873,9 @@ BRTNW.Define("apocalypse_auto_transfer", function(F)
       return not chosenSet[inst] and not usedKey[inst.key] and (nil == inst.mark or not usedMark[inst.mark])
     end
     local function fixedOrder(inst)
-      return not settings.f or (nil ~= inst.entry and 2 == inst.entry.shadow_type)
+      return not settings.f
+        or (nil ~= inst.entry and 2 == inst.entry.shadow_type)
+        or nil ~= seasonStat(inst)
     end
     local levels = {}
     for _, e in ipairs(M.Levels(list)) do

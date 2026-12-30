@@ -62,6 +62,8 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
   และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
   ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
+- v0.9.6: แก้ Absorb อนูบิสไม่ตรง config: trait พิเศษ seasonal (เช่น a184/a185) และ skill
+  ถูกเลือกก่อนตามลำดับแผนเหมือนเดิม ไม่หลุดไปแพ้กลุ่ม `=`
 - v0.9.5: ปรับ logic Absorb ให้เลือก trait ตรงชนิดตามแผน: คุณภาพสี แดง > ส้ม > ม่วง > ฟ้า > เขียว,
   ค่าสูงสุดในสีเดียวกัน, คง trait เดิมถ้าไม่มี trait ที่ต้องการ, รองรับ `=` และ pool ร่วมของอาวุธ
 - v0.9.4: แก้ Absorb ไม่โอน trait สีส้มเมื่อไม่มีสีแดงใน Starcore โดยไม่ให้การป้องกัน

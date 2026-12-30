@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.9.5)
+# rotnw-semicolon (v0.9.6)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -288,6 +288,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-30: build v0.9.6 แก้ Absorb อนูบิส (`cz:8000301`) ไม่ตรง config:
+  คืน `seasonStat` ใน `fixedOrder` ให้ trait พิเศษ seasonal (เช่น `a184`/`a185`) และ skill
+  ถูกเลือกก่อนตามลำดับในแผนเหมือนเดิม ไม่ให้หลุดไปแพ้กลุ่ม `=`;
+  เพิ่ม regression test ใน `tools\test_apocalypse_auto.py`
 - 2026-12-30: build v0.9.5 ปรับ logic เลือก trait ของ Absorb ให้ตรงตามชนิดที่แผนกำหนด:
   ต่อ key เลือกตามคุณภาพสี แดง > ส้ม > ม่วง > ฟ้า > เขียว แล้วค่าพลังสูงสุดในสีนั้น,
   ไม่ให้ Stellar/season/`strength()` แซงลำดับคุณภาพหรือเปลี่ยนชนิด trait, ถ้าไม่มีتی trait
@@ -415,25 +419,25 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.9.5)
+### Hash สำคัญของ build ปัจจุบัน (v0.9.6)
 
 - Standalone EXE SHA-256:
-  `B8162A5FC0B3C48FF75867FE564588D554960BB915DD2DAF73801C312729DB62`
+  `77E6D2077CF27D9760298FDEE57451ECDA4E68C20669C3907618F86890A8B43F`
 - Base BetterRTNW loader SHA-256 (v0.1.7):
   `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `266B05928C328663BF4D67BAED10A72BAE1139296913E50360FCC8656695EB65`
+  `CBD1025AB657630DBD51EEC488CA91A949E0F54423D920594820ADEF78848B29`
 - Boss Presets source SHA-256:
   `15FA84FD1BDEEAF5B6D7BAF856259B721E484938F219168FDDC454219081EA76`
 - Boss Presets proto 39 SHA-256:
   `DDE3EAF33DCF5E26182FB95E0CF83FDBE0F141D039CC7C2A6229C0F59CB296E0`
 - Apocalypse Auto source SHA-256:
-  `3799CD34200FDE749EDD4E2DFF74CAFEF4D11543215E6CAED486228340115D28`
+  `E7CFC5A93BC75EBABE0A2821210030E39B0EE9510B74B9884BA2000C9C65BA28`
 - Apocalypse Auto proto 40 SHA-256:
-  `32B902A3EFDE5BC783D9815A8749BE48E8E0DA36E14F2DCE39BBB6006092E2A7`
-  (size 101550)
+  `2E24B4F5C1E0F0A8B6896D4110F288C8DA8B12B0B3714E6E03CC17485E963176`
+  (size 101603)
 - Dismantle Filters source SHA-256:
   `DE9D6E153F8210C7BBCE273E51AB78EE95D8989B837D06A2AF24D9A70D92F138`
 - Dismantle Filters proto 41 SHA-256:
@@ -442,6 +446,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - Bridge wrapper SHA-256:
   `FDA4B4A59BAA77D332F9640DF5A742A2F631186227016010E231A954E15B9437`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `266B05928C328663BF4D67BAED10A72BAE1139296913E50360FCC8656695EB65` (v0.9.5)
   - `34D2818F4F8B99F2A27A9F97413C94A2717EC32BA18B87E00D464B657EA273AF` (v0.9.4)
   - `28615CF8738BE9E05B9F938A63F413DEA7ADD058ED699DDB47403FB721F2CC0B` (v0.9.3)
   - `023637BE92AF317658B3A2D181F4A08D80B9AA666DAD10E55FD00BB162F94E11` (v0.9.2)
