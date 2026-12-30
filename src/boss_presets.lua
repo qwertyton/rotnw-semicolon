@@ -3670,8 +3670,8 @@ BRTNW.Define("boss_presets", function(F)
           for index, item in ipairs(items) do
             local rowY = 110 + (index - 1) * 68
             L:box(nil, 20, rowY, 1080, 60, D.current)
-            L:label(40, rowY, 500, 60, tostring(item.name), 28, D.fg, TA.MiddleLeft, true)
-            addBtn("templateUse:" .. index, 560, rowY + 5, 160, 50, TEXT.templateUse, D.green, D.bg, function()
+            L:label(40, rowY, 640, 60, tostring(item.name), 28, D.fg, TA.MiddleLeft, true)
+            addBtn("templateUse:" .. index, 700, rowY + 5, 160, 50, TEXT.templateUse, D.green, D.bg, function()
               local tpl = M.AbsorbTemplateAt(index)
               if nil == tpl then
                 return
@@ -3681,19 +3681,7 @@ BRTNW.Define("boss_presets", function(F)
               p.closeTemplates()
               p.draw()
             end, 26)
-            addBtn("templateCopy:" .. index, 730, rowY + 5, 160, 50, TEXT.templateCopy, D.cyan, D.bg, function()
-              local tpl = M.AbsorbTemplateAt(index)
-              if nil == tpl then
-                return
-              end
-              st.mode = "copy"
-              st.editIndex = index
-              st.name = uniqueTemplateName(tpl.name)
-              st.error = ""
-              activateField()
-              p.drawTemplates()
-            end, 26)
-            addBtn("templateDelete:" .. index, 900, rowY + 5, 180, 50, TEXT.templateDelete, D.red, D.bg, function()
+            addBtn("templateDelete:" .. index, 880, rowY + 5, 200, 50, TEXT.templateDelete, D.red, D.bg, function()
               M.DeleteAbsorbTemplate(index)
               st.error = ""
               p.drawTemplates()
