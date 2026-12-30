@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.9.6)
+# rotnw-semicolon (v0.9.7)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -41,6 +41,20 @@
   Apocalypse Auto หรือช่วงที่ `BattleStarted()` บล็อกอยู่
 - ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `BOSS_PRESETS_AUTO`
   (`hook ready`, `hit`, `queued`, `applied`, `failed`, `skip`, `drop`, `probe`)
+
+## Hotkey Presets (v0.9.7+)
+
+ในหน้าต่าง **Boss Presets** กดปุ่ม **Hotkeys** ที่หัวหน้าต่างเพื่อเปิดหน้า **Hotkey Presets**:
+
+- มี 9 ช่อง ผูกกับ **Ctrl+1 – Ctrl+9**
+- ไม่เลือก Content/Boss; แต่ละช่องตั้งค่าได้:
+  - **Cards**: เลือกการ์ดเจาะจงรายช่อง gear/hole
+  - **Special Skills**: เลือก skill เจาะจงรายช่อง gear
+  - **Absorb Plan**: ใช้ planner เดิม (trait list, `=`, quality filter, toggles)
+- กด hotkey → Apply ตามลำดับ **Cards → Special Skills → Absorb** บน Sky scheme ปัจจุบัน
+- ถ้าการ์ด/skill ที่เลือกไว้ไม่มีแล้ว จะคงของเดิมในช่องนั้น
+- ตรวจ Guild Gate / feature enabled / รอ Apply หรือ Absorb เดิม / BattleStarted และข้ามขณะเปิด popup/แชท
+- ดู log ได้ที่ `HOTKEY_PRESETS` ใน `BRTNW_loader.log`
 
 ## Boss Presets Special Skills (v0.8.6+)
 
@@ -288,6 +302,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-30: build v0.9.7 เพิ่ม **Hotkey Presets** (`Ctrl+1` – `Ctrl+9`):
+  หน้า UI แยกต่างหากไม่เลือก Content/Boss ตั้งค่า Cards (เลือกการ์ดเจาะจงรายช่อง),
+  Special Skills (เลือก skill เจาะจงรายช่อง) และ Absorb Plan ต่อปุ่ม; กดปุ่มลัดแล้ว
+  Apply ครบ Cards → Special Skills → Absorb บน Sky scheme ปัจจุบัน พร้อม guard
+  guild gate / battle / busy / popup / chat และ log `HOTKEY_PRESETS`
 - 2026-12-30: build v0.9.6 แก้ Absorb อนูบิส (`cz:8000301`) ไม่ตรง config:
   คืน `seasonStat` ใน `fixedOrder` ให้ trait พิเศษ seasonal (เช่น `a184`/`a185`) และ skill
   ถูกเลือกก่อนตามลำดับในแผนเหมือนเดิม ไม่ให้หลุดไปแพ้กลุ่ม `=`;
@@ -419,20 +438,21 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.9.6)
+### Hash สำคัญของ build ปัจจุบัน (v0.9.7)
 
 - Standalone EXE SHA-256:
-  `77E6D2077CF27D9760298FDEE57451ECDA4E68C20669C3907618F86890A8B43F`
+  `CFECD70F1A795DFFDB33F69CD2DC4E0FE916CBCBDD67AB1AA72830AC8AFC5DC2`
 - Base BetterRTNW loader SHA-256 (v0.1.7):
   `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `CBD1025AB657630DBD51EEC488CA91A949E0F54423D920594820ADEF78848B29`
+  `40839FFCF16CB1634C9003AC9CEE46A90D615D240E0954C3DE736032D7BE0A7B`
 - Boss Presets source SHA-256:
-  `15FA84FD1BDEEAF5B6D7BAF856259B721E484938F219168FDDC454219081EA76`
+  `8F3CA996A1DBE2D1725AD30ABEFEE6CA8E7D9BDD25416E997DEDDA8F060DA600`
 - Boss Presets proto 39 SHA-256:
-  `DDE3EAF33DCF5E26182FB95E0CF83FDBE0F141D039CC7C2A6229C0F59CB296E0`
+  `5A634CEE541812B91F710442F195897B45A272A573C37BB3F905E9F6F9F09AFC`
+  (size 145443)
 - Apocalypse Auto source SHA-256:
   `E7CFC5A93BC75EBABE0A2821210030E39B0EE9510B74B9884BA2000C9C65BA28`
 - Apocalypse Auto proto 40 SHA-256:
@@ -446,6 +466,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - Bridge wrapper SHA-256:
   `FDA4B4A59BAA77D332F9640DF5A742A2F631186227016010E231A954E15B9437`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `CBD1025AB657630DBD51EEC488CA91A949E0F54423D920594820ADEF78848B29` (v0.9.6)
   - `266B05928C328663BF4D67BAED10A72BAE1139296913E50360FCC8656695EB65` (v0.9.5)
   - `34D2818F4F8B99F2A27A9F97413C94A2717EC32BA18B87E00D464B657EA273AF` (v0.9.4)
   - `28615CF8738BE9E05B9F938A63F413DEA7ADD058ED699DDB47403FB721F2CC0B` (v0.9.3)

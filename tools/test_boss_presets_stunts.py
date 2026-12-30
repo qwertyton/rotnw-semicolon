@@ -74,6 +74,10 @@ local SIZE = 3300131
 CONST = {BagMain = {GetSlotType = {Equip = 1}}}
 BagTypeEnum = {EquipSkillTitleColor = {}}
 StringUtil = {Format = function(fmt) return tostring(fmt) end}
+XHElementsType = {k_Neutral = 1}
+XHRaceType = {k_Human = 1}
+XHBodyType = {k_Normal = 1}
+XHMonsterType = {k_Player = 1}
 
 ItemTypeConfig = {
   [51] = {ItemTypeName = "Weapon"},
@@ -310,6 +314,21 @@ do
   local entries = M.SkillEntries(target, 10, {s = {}}, function() end, ctx, rows)
   assert_equal(#entries, 1, "only the unblocked group remains")
   assert_true(entries[1].recommended == true, "size skill recommended for size family")
+end
+
+-- 9. Hotkey preset uses explicit fixed skills only; unpinned slots keep current.
+do
+  makeWorld()
+  local preset = M.HotkeyPreset(1)
+  assert(preset.hk == true, "hotkey preset flag")
+  preset.s["4"] = {t = 12}
+  local plan = M.PlanStunts(M.HotkeyContext(1), preset)
+  local byKey = {}
+  for _, row in ipairs(plan.rows) do byKey[row.key] = row end
+  assert_equal(byKey["4"].choice.ids[1], 12, "hotkey fixed armor skill")
+  assert_equal(#plan.pairs, 1, "only pinned hotkey skill swaps")
+  assert_equal(plan.pairs[1].row.slot, 4, "hotkey swap slot")
+  assert_equal(byKey["5"].choice.current, true, "unpinned hotkey slot keeps current")
 end
 
 return "BOSS PRESETS SPECIAL SKILLS TESTS PASSED"

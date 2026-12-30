@@ -38,6 +38,14 @@ BRTNW.Define("boss_presets", function(F)
     apply = "Apply",
     applyConfirm = "Are you sure? It applies selected cards and Special Skills.",
     presets = "Presets",
+    hotkeysButton = "Hotkeys",
+    bossesButton = "Bosses",
+    hotkeyTitle = "Hotkey Presets",
+    hotkeyHint = "Configure Cards, Special Skills and Absorb for {0}. Press {0} to apply them.",
+    hotkeyClear = "Clear",
+    hotkeyApplied = "Hotkey Preset applied: {0}",
+    hotkeyFailed = "Hotkey Preset stopped at {0}/{1}",
+    hotkeyBusy = "Hotkey Preset is still running",
     progress = "Applying preset {0}/{1}",
     applied = "Boss Preset applied: {0}",
     already = "Boss Preset: already set up for {0}",
@@ -88,6 +96,21 @@ BRTNW.Define("boss_presets", function(F)
   local FINAL_MIRAGE_JUMP = 4700
   local ABSORB_SLOTS = {"5", "6", "6a", "4", "7", "8", "9", "10"}
   local ABSORB_QUALITIES = {2, 3, 4, 5, 6}
+  local HOTKEY_COUNT = 9
+
+  local function hotkeyKeyOf(id)
+    local n = tonumber(id)
+    if nil == n or n < 1 or n > HOTKEY_COUNT or n ~= math.floor(n) then
+      return nil
+    end
+    return "hk:" .. tostring(n)
+  end
+
+  local function isHotkeyKey(key)
+    return "string" == type(key) and nil ~= hotkeyKeyOf(string.match(key, "^hk:(%d+)$"))
+  end
+
+  local hotkeyWindowOpen = false
 
   local M = {}
   BRTNW.BossPresets = M
@@ -194,6 +217,7 @@ BRTNW.Define("boss_presets", function(F)
       end
       local cards, stunts, any = {}, {}, false
       local auto = preset.auto == true
+      local hotkey = preset.hk == true or isHotkeyKey(key)
       local absorb = normalizeAbsorb(preset.a)
       if nil ~= absorb and not absorbHasTraits(absorb) then
         absorb = nil
@@ -212,13 +236,16 @@ BRTNW.Define("boss_presets", function(F)
           stunts[k], any = v, true
         end
       end
-      if any or nil ~= absorb or auto then
+      if any or nil ~= absorb or auto or hotkey then
         local row = {c = cards, s = stunts}
         if nil ~= absorb then
           row.a = absorb
         end
         if auto then
           row.auto = true
+        end
+        if hotkey then
+          row.hk = true
         end
         out.b[key] = row
       end
@@ -253,7 +280,49 @@ BRTNW.Define("boss_presets", function(F)
     if "table" ~= type(preset.s) then
       preset.s = {}
     end
+    if isHotkeyKey(key) then
+      preset.hk = true
+    end
     return preset
+  end
+
+  function M.HotkeyPreset(id)
+    local key = hotkeyKeyOf(id)
+    if nil == key then
+      return nil
+    end
+    return M.Preset(key)
+  end
+
+  function M.HotkeyKey(id)
+    return hotkeyKeyOf(id)
+  end
+
+  function M.HotkeyLabel(id)
+    local n = tonumber(id)
+    if nil == n then
+      return "Ctrl+?"
+    end
+    return "Ctrl+" .. tostring(math.floor(n))
+  end
+
+  function M.HotkeyConfigured(id)
+    local key = hotkeyKeyOf(id)
+    if nil == key then
+      return false
+    end
+    local preset = M.Store().b[key]
+    if "table" ~= type(preset) then
+      return false
+    end
+    if "table" == type(preset.c) and nil ~= next(preset.c) then
+      return true
+    end
+    if "table" == type(preset.s) and nil ~= next(preset.s) then
+      return true
+    end
+    local plan = normalizeAbsorb(preset.a)
+    return absorbHasTraits(plan)
   end
 
   function M.Absorb(key)
@@ -793,6 +862,9 @@ BRTNW.Define("boss_presets", function(F)
   function M.CardMode(preset, slot, hole)
     local value = preset.c[holeKey(slot, hole)]
     if nil == value then
+      if preset.hk then
+        return "keep"
+      end
       return AUTO_DEFAULT[slot] and "auto" or "keep"
     end
     return knownMode(value) and value or "keep"
@@ -801,7 +873,7 @@ BRTNW.Define("boss_presets", function(F)
   local function stuntMode(preset, key)
     local value = preset.s[key]
     if nil == value then
-      return "auto"
+      return preset.hk and "keep" or "auto"
     end
     return knownMode(value) and value or "keep"
   end
@@ -1442,6 +1514,42 @@ BRTNW.Define("boss_presets", function(F)
     return {key = ctx.key, stunts = M.PlanStunts(ctx, preset), cards = M.PlanCards(ctx, preset)}
   end
 
+  -- Hotkey presets have no boss/content context. They use explicit card/skill
+  -- selections, so a neutral context is enough for the shared plan builders.
+  local function hotkeyContext(key)
+    return {
+      key = key,
+      player = false,
+      element = XHElementsType.k_Neutral,
+      race = XHRaceType.k_Human,
+      body = XHBodyType.k_Normal,
+      monsterType = XHMonsterType.k_Player,
+    }
+  end
+
+  function M.HotkeyContext(id)
+    local key = hotkeyKeyOf(id)
+    if nil == key then
+      return nil
+    end
+    return hotkeyContext(key)
+  end
+
+  function M.PlanHotkey(id)
+    local key = hotkeyKeyOf(id)
+    if nil == key then
+      return nil
+    end
+    local preset = M.Preset(key)
+    local ctx = hotkeyContext(key)
+    return {
+      key = key,
+      hotkey = tonumber(id),
+      stunts = M.PlanStunts(ctx, preset),
+      cards = M.PlanCards(ctx, preset),
+    }
+  end
+
   local native = {}
   F:OnModule("MainGame/UI/Module/BagRefine/Controller/BagRefineController", function(Controller)
     local request = Controller.ReqEquipSwap
@@ -1831,6 +1939,156 @@ BRTNW.Define("boss_presets", function(F)
       autoController.beforeManualApply(ctx.key)
     end
     return M.ApplyTo(boss, {})
+  end
+
+  local function hotkeyLog(text)
+    BRTNW.Log("HOTKEY_PRESETS " .. tostring(text))
+  end
+
+  function M.ApplyHotkey(id, options)
+    options = options or {}
+    local key = hotkeyKeyOf(id)
+    if nil == key then
+      return nil
+    end
+    local label = M.HotkeyLabel(id)
+    if F.active == false or F.enabled == false then
+      hotkeyLog("skip hotkey=" .. label .. " reason=disabled")
+      return nil
+    end
+    if not M.HotkeyConfigured(id) then
+      hotkeyLog("skip hotkey=" .. label .. " reason=not-configured")
+      return nil
+    end
+    if M.Busy() then
+      if not options.silent then
+        tip(TEXT.hotkeyBusy)
+      end
+      hotkeyLog("skip hotkey=" .. label .. " reason=busy")
+      return nil
+    end
+    if M.BattleStarted() then
+      if not options.silent then
+        tip(TEXT.battleStarted)
+      end
+      hotkeyLog("skip hotkey=" .. label .. " reason=battle-started")
+      return nil
+    end
+    local plan = M.PlanHotkey(id)
+    if nil == plan then
+      return nil
+    end
+    if autoController.beforeManualApply then
+      autoController.beforeManualApply(key)
+    end
+    local function onFinish(s)
+      if s ~= nil and s.ok then
+        hotkeyLog("done hotkey=" .. label .. " key=" .. key
+          .. " steps=" .. tostring(#(s.steps or {})))
+        if not options.silent then
+          tip(StringUtil.Format(TEXT.hotkeyApplied, label))
+        end
+      else
+        hotkeyLog("failed hotkey=" .. label .. " key=" .. key
+          .. " step=" .. tostring(s and s.index or "?"))
+        if not options.silent then
+          tip(StringUtil.Format(TEXT.hotkeyFailed,
+            math.max(0, (s and s.index or 1) - 1),
+            (s and s.steps and #s.steps) or 0))
+        end
+      end
+      if type(options.onFinish) == "function" then
+        local ok, err = pcall(options.onFinish, s, plan)
+        if not ok then
+          BRTNW.Log("HOTKEY_PRESETS callback error: " .. tostring(err))
+        end
+      end
+    end
+    hotkeyLog("apply hotkey=" .. label .. " key=" .. key)
+    return M.Run(plan, {hotkey = true, onFinish = onFinish})
+  end
+
+  local function hotkeyUiBlocked()
+    local ui = rawget(_G, "UIManager")
+    local wins = rawget(_G, "Window")
+    if "table" ~= type(ui) or "table" ~= type(wins) then
+      return false
+    end
+    for _, name in ipairs({"PopupView", "ChatView", "FriendPrivateChatView"}) do
+      local window = wins[name]
+      if nil ~= window then
+        local ok, active = pcall(ui.IsActive, ui, window)
+        if ok and active then
+          return true
+        end
+      end
+    end
+    return false
+  end
+
+  function M.PollHotkeys()
+    if F.active == false or F.enabled == false then
+      return false
+    end
+    if hotkeyWindowOpen or hotkeyUiBlocked() then
+      return false
+    end
+    local input = UnityEngine and UnityEngine.Input
+    local keyCode = UnityEngine and UnityEngine.KeyCode
+    if nil == input or nil == keyCode then
+      return false
+    end
+    local okCtrl, ctrl = pcall(function()
+      return input.GetKey(keyCode.LeftControl) or input.GetKey(keyCode.RightControl)
+    end)
+    if not okCtrl or not ctrl then
+      return false
+    end
+    for i = 1, HOTKEY_COUNT do
+      local okDown, down = pcall(function()
+        return input.GetKeyDown(keyCode["Alpha" .. tostring(i)])
+      end)
+      if okDown and down then
+        if M.HotkeyConfigured(i) then
+          M.ApplyHotkey(i)
+          return true
+        end
+      end
+    end
+    return false
+  end
+
+  local hotkeyLoopOn = false
+  local function ensureHotkeyLoop()
+    if hotkeyLoopOn then
+      return
+    end
+    local tm = rawget(_G, "TimerManager")
+    if nil == tm then
+      return
+    end
+    local add = tm.AddLateUpdateFrameTimer
+    if type(add) ~= "function" then
+      return
+    end
+    hotkeyLoopOn = true
+    local function tick()
+      if not hotkeyLoopOn then
+        return
+      end
+      local ok, err = xpcall(M.PollHotkeys, debug.traceback)
+      if not ok then
+        hotkeyLog("poll error " .. tostring(err))
+        hotkeyLoopOn = false
+        return
+      end
+      if not pcall(add, nil, tick, 1, 1) then
+        hotkeyLoopOn = false
+      end
+    end
+    if not pcall(add, nil, tick, 1, 1) then
+      hotkeyLoopOn = false
+    end
   end
 
   -- Auto Switch: after the player's first hit lands on a monster, apply the
@@ -3468,7 +3726,7 @@ BRTNW.Define("boss_presets", function(F)
       layer:label(x, y, 120, 40, text, 26, C.white, TextAnchor.MiddleCenter)
     end
 
-    local function stuntSection(ctx, plan, preset, y)
+    local function stuntSection(ctx, plan, preset, y, hotkey)
       y = section(TEXT.stunts, y)
       local rows = plan.stunts.rows
       if 0 == #rows then
@@ -3502,12 +3760,23 @@ BRTNW.Define("boss_presets", function(F)
         else
           layer:label(x + 10, top + 52, 120, 120, "+", 110, C.white, TextAnchor.MiddleCenter, false, true)
         end
-        modeLabel(ctx, preset, "s", row.key, x + 10, top + 180, chosenId and {t = chosenId} or "keep")
+        if hotkey then
+          if "table" == type(preset.s[row.key]) then
+            layer:box("hotkeyClearStunt:" .. row.key, x + 10, top + 180, 120, 40, W.grey, function()
+              preset.s[row.key] = nil
+              M.Save()
+              safeRefresh()
+            end)
+            layer:label(x + 10, top + 180, 120, 40, TEXT.hotkeyClear, 26, C.white, TextAnchor.MiddleCenter)
+          end
+        else
+          modeLabel(ctx, preset, "s", row.key, x + 10, top + 180, chosenId and {t = chosenId} or "keep")
+        end
       end
       return y + math.ceil(#rows / 2) * 230
     end
 
-    local function cardSection(ctx, plan, preset, y)
+    local function cardSection(ctx, plan, preset, y, hotkey)
       y = section(TEXT.cards, y)
       local bySlot, order = {}, {}
       for _, row in ipairs(plan.cards.rows) do
@@ -3553,15 +3822,67 @@ BRTNW.Define("boss_presets", function(F)
           else
             layer:label(cx, top + 52, 120, 120, "+", 110, C.white, TextAnchor.MiddleCenter, false, true)
           end
-          modeLabel(ctx, preset, "c", row.key, cx, top + 180, "keep")
+          if hotkey then
+            if "table" == type(preset.c[row.key]) then
+              layer:box("hotkeyClearCard:" .. row.key, cx, top + 180, 120, 40, W.grey, function()
+                preset.c[row.key] = nil
+                M.Save()
+                safeRefresh()
+              end)
+              layer:label(cx, top + 180, 120, 40, TEXT.hotkeyClear, 26, C.white, TextAnchor.MiddleCenter)
+            end
+          else
+            modeLabel(ctx, preset, "c", row.key, cx, top + 180, "keep")
+          end
         end
       end
       return y + math.ceil(#order / 2) * 230
     end
 
+    local pageMode = "boss"
+    local hotkeySelected = 1
+
+    local function hotkeyPage(y)
+      local id = math.max(1, math.min(HOTKEY_COUNT, tonumber(hotkeySelected) or 1))
+      local key = hotkeyKeyOf(id)
+      local preset = M.Preset(key)
+      local ctx = M.HotkeyContext(id)
+      local plan = M.PlanHotkey(id)
+      layer:label(10, y, 1500, 64, TEXT.hotkeyTitle, 40, C.white)
+      y = y + 70
+      for i = 1, HOTKEY_COUNT do
+        local bx = (i - 1) * 176
+        local picked = i == id
+        layer:box("hotkeySelect:" .. i, bx, y, 168, 64, picked and W.accent or W.grey, function()
+          hotkeySelected = i
+          safeRefresh()
+        end)
+        layer:label(bx, y, 168, 64, M.HotkeyLabel(i), 28, C.white, TextAnchor.MiddleCenter)
+      end
+      y = y + 74
+      layer:label(10, y, 1500, 54, StringUtil.Format(TEXT.hotkeyHint, M.HotkeyLabel(id)),
+        28, C.soft, TextAnchor.MiddleLeft, true)
+      y = y + 60
+      y = absorbRow({key = key}, y)
+      y = stuntSection(ctx, plan, preset, y, true)
+      y = cardSection(ctx, plan, preset, y, true)
+      return y
+    end
+
     refresh = function()
       layer:begin()
       natives.used = {}
+      if "hotkey" == pageMode then
+        local y = hotkeyPage(8)
+        layer:finish()
+        for kind, list in pairs(natives.pools) do
+          for i = (natives.used[kind] or 0) + 1, #list do
+            list[i].m_GameObject:SetActive(false)
+          end
+        end
+        pageRect.sizeDelta = Vector2.New(0, y + 20)
+        return
+      end
       local cat = M.Catalog()
       local contentIndex = cat.contents[browse.c] and browse.c or 1
       local content = cat.contents[contentIndex]
@@ -3588,8 +3909,14 @@ BRTNW.Define("boss_presets", function(F)
     end
 
     return {Show = function()
+      pageMode = "boss"
       local _, _, contentIndex, bossIndex = M.Selected()
       browse = {c = contentIndex, b = bossIndex}
+      closeSkillWindow()
+      closeAbsorbPlanner()
+      safeRefresh()
+    end, ShowHotkeys = function()
+      pageMode = "hotkey"
       closeSkillWindow()
       closeAbsorbPlanner()
       safeRefresh()
@@ -3634,6 +3961,7 @@ BRTNW.Define("boss_presets", function(F)
     K.centered(rootRect, 0, 0)
     win.root = root
     local function close()
+      hotkeyWindowOpen = false
       win.page.Hide()
       root:SetActive(false)
     end
@@ -3658,6 +3986,18 @@ BRTNW.Define("boss_presets", function(F)
     chrome:box("windowHelp", 0, 0, 110, 90, C.clear, function()
       CommonTipController:ShowCommonTips(TEXT.help)
     end)
+    chrome:box("bossPageButton", 1120, 0, 220, 90, C.clear, function()
+      if nil ~= win.page and type(win.page.Show) == "function" then
+        win.page.Show()
+      end
+    end)
+    chrome:label(1120, 0, 220, 90, TEXT.bossesButton, 32, C.white, K.TextAnchor.MiddleCenter)
+    chrome:box("hotkeyPageButton", 1350, 0, 230, 90, C.clear, function()
+      if nil ~= win.page and type(win.page.ShowHotkeys) == "function" then
+        win.page.ShowHotkeys()
+      end
+    end)
+    chrome:label(1350, 0, 230, 90, TEXT.hotkeysButton, 32, C.white, K.TextAnchor.MiddleCenter)
     chrome:finish()
     local helpGo, helpRect = K.node("Help", frameGo.transform)
     helpRect.anchorMin = Vector2.New(0, 1)
@@ -3680,6 +4020,7 @@ BRTNW.Define("boss_presets", function(F)
     if nil == h.window then
       h.window = buildWindow(h)
     end
+    hotkeyWindowOpen = true
     h.window.root:SetActive(true)
     h.window.root.transform:SetAsLastSibling()
     local size = h.window.canvasRect.rect
@@ -4039,15 +4380,21 @@ BRTNW.Define("boss_presets", function(F)
     return list
   end
 
+  F:OnModule("MainGame/UI/Module/RoleInfo/Model/RoleInfoModel", function()
+    ensureHotkeyLoop()
+  end)
+
   F:OnModule("MainGame/UI/Module/Main/View/DwonRightView", function(View)
     F:After(View, "OnInit", function(results, self)
       buildHud(self, self.consumeItemEquipBtn, true)
+      ensureHotkeyLoop()
     end, {always = true})
   end)
 
   F:OnModule("MainGame/UI/Module/Main/PCView/SkillView_PC", function(View)
     F:After(View, "OnInit", function(results, self)
       buildHud(self, self.consumeItemEquipBtn, false)
+      ensureHotkeyLoop()
     end, {always = true})
     F:After(View, "RefreshQiDan", function(results, self)
       local h = rawget(self, "m_BRTNWBossPreset")

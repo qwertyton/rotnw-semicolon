@@ -296,6 +296,95 @@ assert_equal(M.Store().l, "mvp:111", "last applied key stored")
 assert_equal(select(2, M.Selected()).key, selectedBefore, "selection unchanged")
 M.Run, M.Plan, M.Context, M.BattleStarted, M.Catalog = oldRun, oldPlan, oldContext, oldBattleStarted, oldCatalog
 
+-- Hotkey presets: fixed keys hk:1..hk:9, no Content/Boss, persisted per player.
+assert_equal(M.HotkeyKey(1), "hk:1", "hotkey key 1")
+assert_equal(M.HotkeyKey(9), "hk:9", "hotkey key 9")
+assert_equal(M.HotkeyKey(10), nil, "hotkey key out of range")
+assert_equal(M.HotkeyLabel(3), "Ctrl+3", "hotkey label")
+local hk = M.HotkeyPreset(1)
+assert(hk ~= nil and hk.hk == true, "hotkey preset marked")
+assert_equal(M.CardMode(hk, 4, 1), "keep", "hotkey card defaults to keep")
+assert_equal(M.HotkeyConfigured(1), false, "empty hotkey not configured")
+hk.c["4:1"] = {u = "card-uuid"}
+hk.s["5"] = {t = 10}
+M.SetAbsorb("hk:1", {p = {["4"] = {"a201"}}, q = {["6"] = true}})
+assert_equal(M.HotkeyConfigured(1), true, "configured hotkey")
+assert_equal(type(M.CardMode(hk, 4, 1)), "table", "cards stay explicit pins")
+assert_equal(M.CardMode(hk, 4, 1).u, "card-uuid", "exact card pin")
+assert_equal(M.Absorb("hk:1").p["4"][1], "a201", "hotkey absorb plan")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert(data.b["hk:1"] and data.b["hk:1"].hk == true, "hotkey flag persisted")
+assert_equal(data.b["hk:1"].c["4:1"].u, "card-uuid", "hotkey card persisted")
+assert_equal(data.b["hk:1"].s["5"].t, 10, "hotkey skill persisted")
+assert_equal(data.b["hk:1"].a.p["4"][1], "a201", "hotkey absorb persisted")
+
+-- Applying a hotkey uses the shared Run pipeline with key hk:N.
+local oldApplyBusy, oldApplyBattle, oldApplyPlan, oldApplyRun, oldApplyLog = M.Busy, M.BattleStarted, M.PlanHotkey, M.Run, BRTNW.Log
+local applyLogs, applyRuns = {}, {}
+BRTNW.Log = function(msg) applyLogs[#applyLogs + 1] = tostring(msg) end
+M.Busy = function() return false end
+M.BattleStarted = function() return false end
+M.PlanHotkey = function(id)
+  return {key = "hk:" .. tostring(id), hotkey = id, marker = "hkplan"}
+end
+M.Run = function(plan, options)
+  applyRuns[#applyRuns + 1] = {plan = plan, options = options}
+  local s = {steps = {{}, {}}, index = 2, running = false, ok = true}
+  if options.onFinish then options.onFinish(s) end
+  return s
+end
+local hkSession = M.ApplyHotkey(1, {silent = true})
+assert(hkSession ~= nil and hkSession.ok == true, "hotkey ApplyHotkey ran")
+assert_equal(#applyRuns, 1, "one hotkey run")
+assert_equal(applyRuns[1].plan.key, "hk:1", "hotkey plan key")
+assert_equal(applyRuns[1].options.hotkey, true, "hotkey option flag")
+local hasApplyLog, hasDoneLog = false, false
+for _, line in ipairs(applyLogs) do
+  if string.find(line, "HOTKEY_PRESETS apply hotkey=Ctrl+1 key=hk:1", 1, true) then hasApplyLog = true end
+  if string.find(line, "HOTKEY_PRESETS done hotkey=Ctrl+1 key=hk:1", 1, true) then hasDoneLog = true end
+end
+assert(hasApplyLog and hasDoneLog, "hotkey apply logs")
+M.Busy = function() return true end
+assert_equal(M.ApplyHotkey(1, {silent = true}), nil, "hotkey blocked while busy")
+M.Busy = function() return false end
+M.BattleStarted = function() return true end
+assert_equal(M.ApplyHotkey(1, {silent = true}), nil, "hotkey blocked after battle started")
+M.BattleStarted = function() return false end
+assert_equal(M.ApplyHotkey(7, {silent = true}), nil, "unconfigured hotkey skipped")
+
+-- Hotkey polling detects Ctrl+1..Ctrl+9 only and respects popup/Chat blocking.
+local pollApplied = {}
+local oldPollApply = M.ApplyHotkey
+M.ApplyHotkey = function(id) pollApplied[#pollApplied + 1] = id; return {} end
+local oldInput, oldKeyCode, oldUIManager, oldWindow = UnityEngine.Input, UnityEngine.KeyCode, UIManager, Window
+local keyDown, ctrlDown = {}, false
+local codes = {LeftControl = "LC", RightControl = "RC"}
+for i = 1, 9 do codes["Alpha" .. i] = "K" .. i end
+UnityEngine.KeyCode = codes
+UnityEngine.Input = {
+  GetKey = function(k) return ctrlDown and (k == "LC" or k == "RC") end,
+  GetKeyDown = function(k) return keyDown[k] == true end,
+}
+UIManager, Window = nil, nil
+ctrlDown, keyDown = true, {["K1"] = true}
+assert_equal(M.PollHotkeys(), true, "Ctrl+1 detected")
+assert_equal(pollApplied[1], 1, "hotkey 1 triggered")
+pollApplied = {}
+keyDown = {["K1"] = true}
+ctrlDown = false
+assert_equal(M.PollHotkeys(), false, "hotkey requires Ctrl")
+assert_equal(#pollApplied, 0, "no trigger without Ctrl")
+ctrlDown, keyDown = true, {["K9"] = true}
+assert_equal(M.PollHotkeys(), false, "unconfigured Ctrl+9 does nothing")
+UIManager = {IsActive = function(self, w) return w == "popup" end}
+Window = {PopupView = "popup"}
+keyDown = {["K1"] = true}
+assert_equal(M.PollHotkeys(), false, "hotkey blocked while popup active")
+UIManager, Window = nil, nil
+M.ApplyHotkey, UnityEngine.Input, UnityEngine.KeyCode = oldPollApply, oldInput, oldKeyCode
+UIManager, Window = oldUIManager, oldWindow
+M.Busy, M.BattleStarted, M.PlanHotkey, M.Run, BRTNW.Log = oldApplyBusy, oldApplyBattle, oldApplyPlan, oldApplyRun, oldApplyLog
+
 return "BOSS PRESETS STORAGE TESTS PASSED"
 '''
 )

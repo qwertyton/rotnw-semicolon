@@ -62,6 +62,9 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
   และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
   ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
+- v0.9.7: เพิ่ม Hotkey Presets ผูกกับ Ctrl+1..Ctrl+9: ตั้งค่า Cards รายช่อง (เลือกการ์ดเจาะจง),
+  Special Skills รายช่อง (เลือก skill เจาะจง) และ Absorb Plan; กด hotkey แล้ว Apply ครบ
+  Cards → Special Skills → Absorb โดยไม่เลือก Content/Boss
 - v0.9.6: แก้ Absorb อนูบิสไม่ตรง config: trait พิเศษ seasonal (เช่น a184/a185) และ skill
   ถูกเลือกก่อนตามลำดับแผนเหมือนเดิม ไม่หลุดไปแพ้กลุ่ม `=`
 - v0.9.5: ปรับ logic Absorb ให้เลือก trait ตรงชนิดตามแผน: คุณภาพสี แดง > ส้ม > ม่วง > ฟ้า > เขียว,
