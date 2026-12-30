@@ -62,6 +62,9 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
   และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
   ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
+- v0.10.0: เพิ่ม Rune Engine Preset: แต่ละ preset ของ Boss Presets และ Hotkey Presets เลือก
+  preset ของ Rune Engine ในเกมได้ (แถว Rune → Select) ตอน Apply จะสลับ Rune เป็นขั้นตอนสุดท้าย
+  หลัง Absorb; ถ้าไม่ได้ตั้ง/ preset หาย/ถูกล็อก/สลับไม่สำเร็จจะคง rune เดิม พร้อม log `BOSS_PRESETS_RUNE`
 - v0.9.9: ลบปุ่ม Copy ออกจากหน้า Absorb Templates เหลือ Use / Delete / Save current as template
 - v0.9.8: เพิ่ม Absorb Templates ในหน้า Absorb Plan: บันทึก/ตั้งชื่อ template เองได้สูงสุด 10 รายการ,
   กด Use เพื่อเติม config ทั้งชุด, Delete ได้ ใช้ร่วมกันทั้ง Boss Presets และ Hotkey Presets

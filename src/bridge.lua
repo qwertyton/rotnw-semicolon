@@ -331,6 +331,202 @@ local function install()
     return nil
   end
 
+  local function runeLog(text)
+    log("BOSS_PRESETS_RUNE " .. tostring(text))
+  end
+
+  local k_RuneModules = {
+    "MainGame/UI/Module/Scheme/Model/SchemeModel",
+    "MainGame/UI/Module/Scheme/Controller/SchemeController",
+  }
+
+  local function gameGlobal(name)
+    local value = rawget(_G, name)
+    if nil == value then
+      value = rawget(_ENV, name)
+    end
+    return value
+  end
+
+  local function ensureRuneModules()
+    if type(require) ~= "function" then
+      return
+    end
+    if nil ~= gameGlobal("SchemeModel") and nil ~= gameGlobal("SchemeController") then
+      return
+    end
+    for _, name in ipairs(k_RuneModules) do
+      pcall(require, name)
+    end
+  end
+
+  local function runeType()
+    local const = gameGlobal("CONST")
+    local scheme = const and const.Scheme
+    local types = scheme and scheme.Type
+    return types and types.Talent
+  end
+
+  local function runeSchemeName(data)
+    if type(data) ~= "table" then
+      return ""
+    end
+    local ok, name = pcall(function()
+      local getter = data.GetName
+      if type(getter) == "function" then
+        return getter(data)
+      end
+      return data.name
+    end)
+    if ok and nil ~= name then
+      local text = tostring(name)
+      if "" ~= text then
+        return text
+      end
+    end
+    local cfg = data.schoolConfig
+    local cfgName = cfg and cfg.Name
+    if nil ~= cfgName then
+      return tostring(cfgName)
+    end
+    return ""
+  end
+
+  local function runeSchemeList()
+    ensureRuneModules()
+    local model = gameGlobal("SchemeModel")
+    local schemeType = runeType()
+    if nil == schemeType or nil == model or type(model.GetSchemeListByType) ~= "function" then
+      return nil, nil, "rune-engine-unavailable"
+    end
+    local ok, list = pcall(model.GetSchemeListByType, model, schemeType)
+    if not ok or type(list) ~= "table" then
+      return nil, nil, "rune-engine-unavailable"
+    end
+    return list, schemeType, nil
+  end
+
+  local function runePresetNames()
+    local list = runeSchemeList()
+    if nil == list then
+      return {}
+    end
+    local out, seen = {}, {}
+    for _, data in ipairs(list) do
+      local name = runeSchemeName(data)
+      if "" ~= name and not seen[name] then
+        seen[name] = true
+        out[#out + 1] = name
+      end
+    end
+    return out
+  end
+
+  local function switchRunePreset(name)
+    local list, schemeType, err = runeSchemeList()
+    if nil == list then
+      return false, err
+    end
+    local target
+    for _, data in ipairs(list) do
+      if runeSchemeName(data) == name then
+        target = data
+        break
+      end
+    end
+    if nil == target then
+      return false, "preset-missing"
+    end
+    local okUnlock, unlocked = pcall(function()
+      if type(target.GetUnLockStatus) == "function" then
+        return target:GetUnLockStatus()
+      end
+      return true
+    end)
+    if okUnlock and unlocked == false then
+      return false, "locked"
+    end
+    local controller = gameGlobal("SchemeController")
+    if nil == controller or type(controller.ChangeScheme) ~= "function" then
+      return false, "rune-engine-unavailable"
+    end
+    local cfg = target.schoolConfig
+    local targetType = cfg and cfg.Type or schemeType
+    local targetId = target.id
+    if nil == targetType or nil == targetId then
+      return false, "invalid-preset"
+    end
+    local okCall, accepted = pcall(controller.ChangeScheme, controller,
+      targetType, targetId, nil, false, false)
+    if not okCall then
+      return false, "error: " .. tostring(accepted):gsub("%s+", " ")
+    end
+    if accepted == false then
+      return false, "rejected"
+    end
+    return true, nil, targetId
+  end
+
+  local function runeNameFor(key)
+    if nil == key or "" == tostring(key) then
+      key = lastAppliedKey()
+    end
+    if nil == key or "" == tostring(key) then
+      return nil, nil
+    end
+    key = tostring(key)
+    if type(boss.Rune) == "function" then
+      local ok, name = pcall(boss.Rune, key)
+      if ok then
+        if type(name) == "string" and "" ~= name then
+          return name, key
+        end
+        return nil, key
+      end
+    end
+    if type(boss.Preset) == "function" then
+      local ok, preset = pcall(boss.Preset, key)
+      if ok and type(preset) == "table" and type(preset.r) == "string" and "" ~= preset.r then
+        return preset.r, key
+      end
+    end
+    return nil, key
+  end
+
+  local function applyRuneFor(key)
+    local name, resolvedKey = runeNameFor(key)
+    local shownKey = tostring(resolvedKey or key or "?")
+    if nil == name then
+      runeLog("skip key=" .. shownKey .. " reason=not-set")
+      return false
+    end
+    if not refreshGuildGate() then
+      runeLog("skip key=" .. shownKey .. " name=" .. name .. " reason=guild-not-allowed")
+      return false
+    end
+    local ok, result, detail, targetId = pcall(switchRunePreset, name)
+    if not ok then
+      runeLog("skip key=" .. shownKey .. " name=" .. name .. " reason=error: "
+        .. tostring(result):gsub("%s+", " "))
+      return false
+    end
+    if not result then
+      runeLog("skip key=" .. shownKey .. " name=" .. name .. " reason=" .. tostring(detail or "failed"))
+      return false
+    end
+    runeLog("done key=" .. shownKey .. " name=" .. name
+      .. (nil ~= targetId and (" id=" .. tostring(targetId)) or ""))
+    return true
+  end
+
+  boss.RunePresets = function()
+    local ok, result = pcall(runePresetNames)
+    if ok and type(result) == "table" then
+      return result
+    end
+    return {}
+  end
+
   local function finish(tag, detail)
     local r = runner
     if nil == r then
@@ -365,6 +561,9 @@ local function install()
     else
       log("BOSS_PRESETS_ABSORB " .. tostring(tag) .. " scheme=" .. tostring(r.schemeId)
         .. " sent=" .. tostring(r.sent or 0) .. extra)
+    end
+    if "replaced" ~= tag then
+      applyRuneFor(r.key)
     end
   end
 
@@ -1131,15 +1330,18 @@ local function install()
     end
     if not apocalypseEnabled() then
       log("BOSS_PRESETS_ABSORB skipped: feature disabled")
+      applyRuneFor(key)
       return
     end
     if autoRunning() then
       log("BOSS_PRESETS_ABSORB skipped: Apocalypse Auto is running")
+      applyRuneFor(key)
       return
     end
     ensureSkyStarModules()
     if SkyStarModel == nil or SkyStarController == nil or BagMainModel == nil then
       log("BOSS_PRESETS_ABSORB skipped: SkyStar modules unavailable")
+      applyRuneFor(key)
       return
     end
     if nil == key or "" == tostring(key) then
@@ -1152,6 +1354,7 @@ local function install()
     end
     if nil == schemeId or 0 == schemeId then
       log("BOSS_PRESETS_ABSORB skipped: no active scheme")
+      applyRuneFor(key)
       return
     end
     local slots, weaponInfo = prioritizeWeaponSlots(slotOrder())
@@ -1171,6 +1374,7 @@ local function install()
       end
       if not hasPlan then
         log("BOSS_PRESETS_ABSORB skipped: no plan for scheme " .. tostring(schemeId))
+        applyRuneFor(key)
         return
       end
     end
@@ -1200,6 +1404,7 @@ local function install()
     end) then
       runner = nil
       log("BOSS_PRESETS_ABSORB skipped: timer unavailable")
+      applyRuneFor(key)
     end
   end
 

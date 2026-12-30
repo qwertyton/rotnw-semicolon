@@ -318,6 +318,28 @@ assert_equal(data.b["hk:1"].c["4:1"].u, "card-uuid", "hotkey card persisted")
 assert_equal(data.b["hk:1"].s["5"].t, 10, "hotkey skill persisted")
 assert_equal(data.b["hk:1"].a.p["4"][1], "a201", "hotkey absorb persisted")
 
+-- Rune preset is stored per preset as a trimmed string and survives reload.
+assert_equal(M.Rune("bossRune"), nil, "rune unset by default")
+assert_equal(M.SetRune("bossRune", "  7ช/7ล  "), "7ช/7ล", "rune trimmed")
+assert_equal(M.Rune("bossRune"), "7ช/7ล", "rune stored")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert_equal(data.b.bossRune.r, "7ช/7ล", "rune persisted")
+assert(data.b.bossRune.c ~= nil and data.b.bossRune.s ~= nil, "rune row keeps card/stunt tables")
+assert_equal(M.SetRune("bossRune", "   "), nil, "blank rune clears")
+assert_equal(M.Rune("bossRune"), nil, "rune cleared")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert(not data.b.bossRune, "rune-only row dropped after clearing")
+
+-- Rune alone marks a hotkey configured and is returned in both plan builders.
+local runeHk = M.HotkeyPreset(2)
+M.SetRune("hk:2", "Preset A")
+assert_equal(M.HotkeyConfigured(2), true, "rune-only hotkey configured")
+assert_equal(M.Rune("hk:2"), "Preset A", "hotkey rune stored")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert_equal(data.b["hk:2"].r, "Preset A", "hotkey rune persisted")
+M.SetRune("hk:2", nil)
+assert_equal(M.HotkeyConfigured(2), false, "clearing rune unconfigures empty hotkey")
+
 -- Applying a hotkey uses the shared Run pipeline with key hk:N.
 local oldApplyBusy, oldApplyBattle, oldApplyPlan, oldApplyRun, oldApplyLog = M.Busy, M.BattleStarted, M.PlanHotkey, M.Run, BRTNW.Log
 local applyLogs, applyRuns = {}, {}

@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.9.9)
+# rotnw-semicolon (v0.10.0)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -14,6 +14,20 @@
 > scheme ปัจจุบันเหมือนเดิม
 
 ใช้รายการ trait ที่บันทึกไว้ในแผนของ Apocalypse Auto / Absorb Plan ตามปกติ
+
+## Rune Engine Preset (v0.10.0+)
+
+- ใน **Boss Presets** และ **Hotkey Presets** ทุก preset มีแถว **Rune** (ปุ่ม **Select**)
+  ให้เลือก **preset ของ Rune Engine ในเกม** (รายชื่อ preset ที่มีในเกม) หรือเลือก **None**
+- กด **Apply** (หรือ Auto switch / hotkey) ระบบจะสลับ Rune Engine ตามลำดับ **หลังสุด**:
+  Cards → Special Skills → Absorb → Rune
+- ถ้าไม่ได้ตั้ง Rune ไว้ จะข้าม (log `BOSS_PRESETS_RUNE skip ... reason=not-set`)
+- ถ้า preset ของเกมที่เก็บไว้ไม่มีอยู่แล้ว / ถูกล็อก / สลับไม่สำเร็จ จะ **คง rune เดิม** ไว้
+  และเขียน log `BOSS_PRESETS_RUNE skip ... reason=preset-missing|locked|rejected`
+- ใช้ระบบ Scheme ของเกม (`Scheme.Type.Talent`) ผ่าน `SchemeController:ChangeScheme`
+  แบบเงียบ (ไม่เด้งข้อความแจ้ง) และเคารพ Guild Gate / ช่วงที่ Apply กำลังทำงาน
+- สำเร็จจะเห็น log `BOSS_PRESETS_RUNE done key=<key> name=<ชื่อ preset> id=<schemeId>`
+- ข้อมูลเก็บในช่อง `r` ของ preset (ชื่อ preset ของเกม) แยกตาม playerId เหมือนเดิม
 
 ## Boss Presets Auto Switch (v0.9.2+)
 
@@ -312,6 +326,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-30: build v0.10.0 เพิ่ม **Rune Engine Preset** ใน Boss Presets และ Hotkey Presets:
+  แต่ละ preset เลือก preset ของ Rune Engine ในเกมได้ (แถว Rune → Select) ตอน Apply
+  จะสลับ Rune เป็น **ขั้นตอนสุดท้ายหลัง Absorb** (Cards → Special Skills → Absorb → Rune),
+  Auto switch/hotkey ก็สลับให้ด้วย; ถ้าไม่ได้ตั้ง/ preset หาย/ถูกล็อก/สลับไม่สำเร็จจะคง rune เดิม
+  พร้อม log `BOSS_PRESETS_RUNE`
 - 2026-12-30: build v0.9.9 ลบปุ่ม Copy ออกจากหน้า Absorb Templates
 - 2026-12-30: build v0.9.8 เพิ่ม **Absorb Templates** ในหน้า Absorb Plan:
   บันทึก config ปัจจุบันเป็น template ตั้งชื่อเองได้ สูงสุด 10 รายการ, กด Use เพื่อเติม
@@ -427,7 +446,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
   ใช้ scheme ปัจจุบันเท่านั้น ไม่สลับ scheme และเปิด `boss.AbsorbBusy()` ให้ Auto Switch
-  รอ Absorb จบก่อนสลับรอบถัดไป) และ define ฟีเจอร์ Auto Target Select
+  รอ Absorb จบก่อนสลับรอบถัดไป; หลัง Absorb จบจะสลับ Rune Engine preset ของเกมเป็นขั้นตอนสุดท้าย
+  ผ่าน `SchemeController:ChangeScheme` และ expose `boss.RunePresets()`) และ define ฟีเจอร์ Auto Target Select
   (`BRTNW.Define("auto_target_select", ...)`, hook `TargetListView.OnOpen` /
   `OnClose` / `RefreshTargetList`)
 - `dist\BRTNW_Main.bundle` - loader bundle ที่แพตช์แล้ว
@@ -438,10 +458,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
-- `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (25 scenarios)
+- `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (35 scenarios รวม Rune Engine preset)
 - `tools\test_apocalypse_auto.py` - ทดสอบลำดับคุณภาพสี ค่าพลังสูงสุด `=` pool ร่วม และการคง trait เดิม
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
-- `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan และ Auto switch flag
+- `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan, Auto switch flag และ Rune preset
 - `tools\test_boss_target_auto.py` - ทดสอบ Auto Switch ใน Lua mock (12 scenarios:
   first hit, per-preset flag, duplicate monsterId, pet/other caster, busy queue,
   dead pending target, AbsorbBusy, failure/battle skip, manual apply, guild gate)
@@ -453,21 +473,21 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.9.9)
+### Hash สำคัญของ build ปัจจุบัน (v0.10.0)
 
 - Standalone EXE SHA-256:
-  `84E59BEE3DA27158A2E8551FABCF8EDA44AF1BD6CA1CB8B1649EB5AC213FE787`
+  `EB588D11AC988CEE71FD027457EBD86587BCE74FB57804E08B32E31B5E613B58`
 - Base BetterRTNW loader SHA-256 (v0.1.7):
   `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `EA55A12D340725768EAB9F4A7B18428ECEFE2B0DA0A30D5A46B1EC885F579C89`
+  `7A5A2B235A69DA857CE8004F2B6772EE73E2E6B52C81053CA1D86CCA323EDF1F`
 - Boss Presets source SHA-256:
-  `2535A2DEA205B109A9EDB8074A7104FAE611B37D7CF18B0AA85DD985248386FF`
+  `62C085DAA9F8AC4F4168620436F3F4A6BFAF1521FF55E75F91CC5FB0C55EE1C0`
 - Boss Presets proto 39 SHA-256:
-  `6B61A1DDEB39BBA1151AC4E65FF8EE68FE217C3258A3FE5DB6F9F9430207E1D4`
-  (size 158623)
+  `6867FEA64DE4C926A4D0E45864B5C14DB4FF18240CA486668BC488F381569F6F`
+  (size 165199)
 - Apocalypse Auto source SHA-256:
   `E7CFC5A93BC75EBABE0A2821210030E39B0EE9510B74B9884BA2000C9C65BA28`
 - Apocalypse Auto proto 40 SHA-256:
@@ -479,8 +499,10 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `4B5786AD931AEEC26754C4A259A728D12D49B4F716B0C175E294F9628E85BF89`
   (size 37090)
 - Bridge wrapper SHA-256:
-  `FDA4B4A59BAA77D332F9640DF5A742A2F631186227016010E231A954E15B9437`
+  `2C53C2D5086F23D12F0C9AF11B460ACF417C78CA0B5A5BA970BE15F72367A1A1`
+  (size 92203)
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `EA55A12D340725768EAB9F4A7B18428ECEFE2B0DA0A30D5A46B1EC885F579C89` (v0.9.9)
   - `E4CCA4D10F18E69DF7EE18863F16570E540379A7C13FA85B1B404A00C6C72D39` (v0.9.8)
   - `40839FFCF16CB1634C9003AC9CEE46A90D615D240E0954C3DE736032D7BE0A7B` (v0.9.7)
   - `CBD1025AB657630DBD51EEC488CA91A949E0F54423D920594820ADEF78848B29` (v0.9.6)

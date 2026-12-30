@@ -79,6 +79,7 @@ local function makeEnv(opts)
   env.switchBehavior = opts.switchBehavior or "apply"
   env.absorbByKey = {}
   env.lastAppliedKey = nil
+  env.runeByKey = {}
   env.originalFinishCalled = false
   env.requireCalls = {}
   env.require = function(name)
@@ -112,9 +113,31 @@ local function makeEnv(opts)
       end
     end,
   }
+  env.CONST = {Scheme = {Type = {Talent = "Talent", Sky = "Sky", All = "All", Equip = "Equip", Card = "Card"}}}
+  env.talentSchemes = {}
+  env.changeCalls = {}
+  env.changeResult = true
   env.SchemeModel = {
     schemeMap = {},
-    GetSchemeListByType = function() return {} end,
+    GetSchemeListByType = function(self, schemeType)
+      if schemeType == env.CONST.Scheme.Type.Talent then
+        return env.talentSchemes
+      end
+      return {}
+    end,
+  }
+  env.SchemeController = {
+    CheckAllCondition = function(self, schemeId, slotId)
+      env.schemeSwitchCalls = env.schemeSwitchCalls + 1
+      table.insert(env.schemeSwitchArgs, {schemeId = schemeId, slotId = slotId})
+    end,
+    ChangeScheme = function(self, schemeType, schemeId, groupId, isShowTip, refineChangeStatus)
+      table.insert(env.changeCalls, {
+        schemeType = schemeType, schemeId = schemeId, groupId = groupId,
+        isShowTip = isShowTip, refineChangeStatus = refineChangeStatus,
+      })
+      return env.changeResult
+    end,
   }
 
   env.slots = opts.slots or {
@@ -241,6 +264,9 @@ local function makeEnv(opts)
       Absorb = function(key)
         return env.absorbByKey[key]
       end,
+      Rune = function(key)
+        return env.runeByKey[key]
+      end,
       Store = function()
         return {l = env.lastAppliedKey}
       end,
@@ -261,6 +287,19 @@ local function makeEnv(opts)
   function env:addMove(slotId, move)
     self.pending[slotId] = self.pending[slotId] or {}
     table.insert(self.pending[slotId], move)
+  end
+  function env:addRuneScheme(id, name, unlocked)
+    self.talentSchemes[#self.talentSchemes + 1] = {
+      id = id,
+      name = name,
+      unlock = unlocked ~= false,
+      schoolConfig = {Id = id, Type = self.CONST.Scheme.Type.Talent},
+      GetName = function(self2) return self2.name end,
+      GetUnLockStatus = function(self2) return self2.unlock end,
+    }
+  end
+  function env:setRune(key, name)
+    self.runeByKey[key] = name
   end
   function env:installBridge()
     local chunk, err = load(bridgeSource, "@bridge", "t", self)
@@ -846,6 +885,139 @@ do
   assert_true(busy() == true, "busy while absorb start is scheduled")
   env:drain()
   assert_true(busy() == false, "idle after absorb finished")
+end
+
+-- 27. Rune preset names are listed from the live game scheme model.
+do
+  local env = makeEnv()
+  env:addRuneScheme(1, "Preset A")
+  env:addRuneScheme(2, "7ช/7ล")
+  assert_true(env:installBridge())
+  local names = env.BRTNW.BossPresets.RunePresets()
+  assert_equal(#names, 2, "two rune presets")
+  assert_equal(names[1], "Preset A", "first rune preset")
+  assert_equal(names[2], "7ช/7ล", "second rune preset")
+end
+
+-- 28. Rune switch runs last, after Absorb finishes, with silent flags.
+do
+  local env = makeEnv()
+  env:addRuneScheme(1, "Preset A")
+  env:addRuneScheme(2, "Preset B")
+  env:setRune("bossA", "Preset B")
+  env:setAbsorb("bossA", {p = {["4"] = {"a701"}}})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u701", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 18})
+  assert_equal(#env.changeCalls, 1, "one rune switch")
+  assert_equal(env.changeCalls[1].schemeType, env.CONST.Scheme.Type.Talent, "runes use Talent scheme type")
+  assert_equal(env.changeCalls[1].schemeId, 2, "target scheme id")
+  assert_equal(env.changeCalls[1].groupId, nil, "no scheme group")
+  assert_equal(env.changeCalls[1].isShowTip, false, "silent rune switch")
+  assert_equal(env.changeCalls[1].refineChangeStatus, false, "no refine status")
+  local absorbAt, runeAt
+  for i, line in ipairs(env.logs) do
+    if string.find(line, "BOSS_PRESETS_ABSORB done", 1, true) and not absorbAt then absorbAt = i end
+    if string.find(line, "BOSS_PRESETS_RUNE done", 1, true) and not runeAt then runeAt = i end
+  end
+  assert_true(absorbAt ~= nil and runeAt ~= nil, "absorb and rune logs present")
+  assert_true(absorbAt < runeAt, "rune runs after absorb")
+  assert_true(includes(env.logs, "BOSS_PRESETS_RUNE done key=bossA name=Preset B id=2"), "rune done log")
+end
+
+-- 29. Rune still switches when Absorb is skipped because no plan is configured.
+do
+  local env = makeEnv()
+  env:addRuneScheme(1, "Preset A")
+  env:setRune("bossA", "Preset A")
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 19})
+  assert_equal(#env.changeCalls, 1, "rune switch without absorb plan")
+  assert_true(includes(env.logs, "no plan for scheme 100"), "absorb skipped log")
+  assert_true(includes(env.logs, "BOSS_PRESETS_RUNE done key=bossA name=Preset A id=1"), "rune done log")
+end
+
+-- 30. Missing game preset keeps current runes and logs skip.
+do
+  local env = makeEnv()
+  env:addRuneScheme(1, "Preset A")
+  env:setRune("bossA", "Gone")
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 20})
+  assert_equal(#env.changeCalls, 0, "missing preset must not switch")
+  assert_true(includes(env.logs, "BOSS_PRESETS_RUNE skip key=bossA name=Gone reason=preset-missing"),
+    "missing preset log")
+end
+
+-- 31. Locked game preset keeps current runes without calling the controller.
+do
+  local env = makeEnv()
+  env:addRuneScheme(2, "Locked", false)
+  env:setRune("bossA", "Locked")
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 21})
+  assert_equal(#env.changeCalls, 0, "locked preset must not switch")
+  assert_true(includes(env.logs, "BOSS_PRESETS_RUNE skip key=bossA name=Locked reason=locked"),
+    "locked preset log")
+end
+
+-- 32. Guild gate blocks rune switching too.
+do
+  local env = makeEnv({guildName = "OtherGuild"})
+  env:addRuneScheme(1, "Preset A")
+  env:setRune("bossA", "Preset A")
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 22})
+  assert_equal(#env.changeCalls, 0, "blocked guild must not switch runes")
+  assert_true(includes(env.logs, "GUILD_GATE allowed=0"), "guild gate log")
+  assert_true(not includes(env.logs, "BOSS_PRESETS_RUNE done"), "no rune done while blocked")
+end
+
+-- 33. Hotkey keys use the same Rune lookup and switching path.
+do
+  local env = makeEnv()
+  env:addRuneScheme(1, "Preset A")
+  env:setRune("hk:1", "Preset A")
+  assert_true(env:installBridge())
+  env:apply({key = "hk:1", marker = 23})
+  assert_equal(#env.changeCalls, 1, "hotkey rune switch")
+  assert_true(includes(env.logs, "BOSS_PRESETS_RUNE done key=hk:1 name=Preset A id=1"),
+    "hotkey rune log")
+end
+
+-- 34. Rune still runs after Absorb ends with failed moves.
+do
+  local env = makeEnv({rpcError = true})
+  env:addRuneScheme(1, "Preset A")
+  env:setRune("bossA", "Preset A")
+  env:addPlan(4, 100, {"a201"})
+  env:addGear(4, {attrEntry(5, 202, 50)})
+  env:addMove(4, makeMove("u1", 1, 1, true, attrEntry(10, 201, 100)))
+  assert_true(env:installBridge())
+  env:apply({key = "bossA", marker = 24})
+  assert_equal(#env.changeCalls, 1, "rune runs even after absorb failures")
+  local failedAt, runeAt
+  for i, line in ipairs(env.logs) do
+    if string.find(line, "BOSS_PRESETS_ABSORB done", 1, true) and not failedAt then failedAt = i end
+    if string.find(line, "BOSS_PRESETS_RUNE done", 1, true) and not runeAt then runeAt = i end
+  end
+  assert_true(failedAt ~= nil and runeAt ~= nil and failedAt < runeAt,
+    "rune runs after failed absorb")
+end
+
+-- 35. Controller rejection is logged and does not fail the preset apply.
+do
+  local env = makeEnv()
+  env.changeResult = false
+  env:addRuneScheme(1, "Preset A")
+  env:setRune("bossA", "Preset A")
+  assert_true(env:installBridge())
+  local session = env:apply({key = "bossA", marker = 25})
+  assert_true(session.ok == true, "preset apply still succeeds")
+  assert_equal(#env.changeCalls, 1, "controller was called")
+  assert_true(includes(env.logs, "BOSS_PRESETS_RUNE skip key=bossA name=Preset A reason=rejected"),
+    "rejected rune log")
 end
 
 return "ALL TESTS PASSED"

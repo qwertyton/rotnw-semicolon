@@ -11,6 +11,14 @@ BRTNW.Define("boss_presets", function(F)
     absorb = "Absorb",
     absorbConfigure = "Configure",
     absorbPlan = "Absorb Plan",
+    rune = "Rune",
+    runeSelect = "Select",
+    runeTitle = "Rune Engine Preset",
+    runeNotSet = "Not set - keeps current runes",
+    runeNone = "None",
+    runeMissing = "(not found)",
+    runeUnavailable = "Rune Engine presets unavailable",
+    runeHelp = "Pick one of the game's Rune Engine presets. Apply switches to it last, after Cards, Special Skills and Absorb. If the saved preset no longer exists, your current runes are kept.",
     absorbConfigured = "{0} traits configured",
     absorbNotSet = "Not set - uses current scheme's Apocalypse Auto plan",
     absorbPlanHint = "Configure traits to absorb for this Boss Preset. Apply uses the current Sky scheme.",
@@ -48,7 +56,7 @@ BRTNW.Define("boss_presets", function(F)
     targetAuto = "Auto switch",
     targetAutoOn = "On - switches after first hit on this boss",
     targetAutoOff = "Off - use Apply only",
-    targetAutoHelp = "Auto switch: after your first hit lands on this boss, automatically applies this preset once (Cards, Special Skills and Absorb). If the game blocks changing cards in combat, the switch is skipped. When the target does not match, your current setup is kept.",
+    targetAutoHelp = "Auto switch: after your first hit lands on this boss, automatically applies this preset once (Cards, Special Skills, Absorb and Rune). If the game blocks changing cards in combat, the switch is skipped. When the target does not match, your current setup is kept.",
     noBoss = "No boss selected",
     noGear = "Nothing equipped",
     apply = "Apply",
@@ -57,7 +65,7 @@ BRTNW.Define("boss_presets", function(F)
     hotkeysButton = "Hotkeys",
     bossesButton = "Bosses",
     hotkeyTitle = "Hotkey Presets",
-    hotkeyHint = "Configure Cards, Special Skills and Absorb for {0}. Press {0} to apply them.",
+    hotkeyHint = "Configure Cards, Special Skills, Absorb and Rune for {0}. Press {0} to apply them.",
     hotkeyClear = "Clear",
     hotkeyApplied = "Hotkey Preset applied: {0}",
     hotkeyFailed = "Hotkey Preset stopped at {0}/{1}",
@@ -87,7 +95,7 @@ BRTNW.Define("boss_presets", function(F)
     noStunts = "No gear with an unlocked Special Skill slot",
     forestBoss = "{0} · Stage {1}",
     players = "Players",
-    help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.\nAuto switch: after your first hit lands on this boss, applies this preset once automatically (Cards, Special Skills and Absorb). Targets without a match keep your current setup.",
+    help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.\nRune: pick a saved Rune Engine preset to switch to after Cards, Special Skills and Absorb. If that preset is missing, your current runes are kept.\nAuto switch: after your first hit lands on this boss, applies this preset once automatically (Cards, Special Skills, Absorb and Rune). Targets without a match keep your current setup.",
   }
   local CARD_SLOTS = {5, 6, 4, 7, 8, 9, 10, 1, 2, 3, 12}
   local SLOT_ITEM_TYPE = {[1] = 51, [2] = 52, [3] = 53, [4] = 54, [6] = 69, [7] = 55, [8] = 56, [9] = 60, [10] = 60, [12] = 58}
@@ -165,6 +173,18 @@ BRTNW.Define("boss_presets", function(F)
     return value == (AUTO_DEFAULT[slot] and "auto" or "keep")
   end
 
+  local function normalizeRuneName(value)
+    if "string" ~= type(value) then
+      return nil
+    end
+    local text = string.gsub(value, "^%s+", "")
+    text = string.gsub(text, "%s+$", "")
+    if "" == text or #text > 80 then
+      return nil
+    end
+    return text
+  end
+
   local function entryOfTrait(item)
     local tied = "=" == string.sub(item, 1, 1)
     return tied and string.sub(item, 2) or item, tied
@@ -234,6 +254,7 @@ BRTNW.Define("boss_presets", function(F)
       local cards, stunts, any = {}, {}, false
       local auto = preset.auto == true
       local hotkey = preset.hk == true or isHotkeyKey(key)
+      local rune = normalizeRuneName(preset.r)
       local absorb = normalizeAbsorb(preset.a)
       if nil ~= absorb and not absorbHasTraits(absorb) then
         absorb = nil
@@ -252,10 +273,13 @@ BRTNW.Define("boss_presets", function(F)
           stunts[k], any = v, true
         end
       end
-      if any or nil ~= absorb or auto or hotkey then
+      if any or nil ~= absorb or auto or hotkey or nil ~= rune then
         local row = {c = cards, s = stunts}
         if nil ~= absorb then
           row.a = absorb
+        end
+        if nil ~= rune then
+          row.r = rune
         end
         if auto then
           row.auto = true
@@ -338,7 +362,10 @@ BRTNW.Define("boss_presets", function(F)
       return true
     end
     local plan = normalizeAbsorb(preset.a)
-    return absorbHasTraits(plan)
+    if absorbHasTraits(plan) then
+      return true
+    end
+    return nil ~= normalizeRuneName(preset.r)
   end
 
   function M.Absorb(key)
@@ -366,6 +393,28 @@ BRTNW.Define("boss_presets", function(F)
       preset.a = nil
     end
     M.Save()
+  end
+
+  function M.Rune(key)
+    if nil == key or "" == tostring(key) then
+      return nil
+    end
+    local preset = M.Store().b[tostring(key)]
+    if "table" ~= type(preset) then
+      return nil
+    end
+    return normalizeRuneName(preset.r)
+  end
+
+  function M.SetRune(key, name)
+    if nil == key or "" == tostring(key) then
+      return nil
+    end
+    local preset = M.Preset(tostring(key))
+    local value = normalizeRuneName(name)
+    preset.r = value
+    M.Save()
+    return value
   end
 
   local templateStore
@@ -1662,7 +1711,7 @@ BRTNW.Define("boss_presets", function(F)
 
   function M.Plan(ctx)
     local preset = M.Preset(ctx.key)
-    return {key = ctx.key, stunts = M.PlanStunts(ctx, preset), cards = M.PlanCards(ctx, preset)}
+    return {key = ctx.key, rune = M.Rune(ctx.key), stunts = M.PlanStunts(ctx, preset), cards = M.PlanCards(ctx, preset)}
   end
 
   -- Hotkey presets have no boss/content context. They use explicit card/skill
@@ -1696,6 +1745,7 @@ BRTNW.Define("boss_presets", function(F)
     return {
       key = key,
       hotkey = tonumber(id),
+      rune = M.Rune(key),
       stunts = M.PlanStunts(ctx, preset),
       cards = M.PlanCards(ctx, preset),
     }
@@ -3364,6 +3414,120 @@ BRTNW.Define("boss_presets", function(F)
       drawSkillWindow(win)
     end
 
+    local runeWindow
+    local function closeRuneWindow()
+      if nil ~= runeWindow then
+        runeWindow.root:SetActive(false)
+      end
+    end
+
+    local function ensureRuneWindow()
+      if nil ~= runeWindow then
+        return runeWindow
+      end
+      local win = {}
+      local root, rootRect = K.node("BRTNW_PresetRuneWindow", host.root)
+      K.centered(rootRect, 0, 0)
+      win.root = root
+      local dimGo, dimRect = K.node("Dim", root.transform)
+      K.centered(dimRect, 6000, 4000)
+      local dim = K.Core.GetOrAddComponent(dimGo, K.shapeType)
+      dim.color = W.dim
+      dim.raycastTarget = true
+      K.blocker(dimGo, closeRuneWindow)
+      local frameGo, frameRect = K.node("Window", root.transform)
+      K.centered(frameRect, 1000, 820)
+      local frame = K.Core.GetOrAddComponent(frameGo, K.shapeType)
+      frame.color = W.window
+      frame.raycastTarget = true
+      K.blocker(frameGo)
+      win.body = K.layer(frameGo.transform)
+      local contentGo, contentRect = K.scroll(frameGo.transform, 30, 125, 940, 650)
+      win.contentRect = contentRect
+      win.list = K.layer(contentGo.transform)
+      runeWindow = win
+      return win
+    end
+
+    local function drawRuneWindow(win)
+      local body, list = win.body, win.list
+      body:begin()
+      body:box(nil, 0, 0, 1000, 100, W.accent)
+      body:label(0, 0, 1000, 100, TEXT.runeTitle, 40, C.white, TextAnchor.MiddleCenter)
+      body:box("close", 900, 0, 100, 100, C.clear, closeRuneWindow)
+      body:label(900, 0, 100, 100, "X", 48, C.white, TextAnchor.MiddleCenter)
+      if 0 == win.liveCount then
+        body:label(40, 760, 920, 40, TEXT.runeUnavailable, 24, W.grey, TextAnchor.MiddleLeft, true)
+      end
+      body:finish()
+      list:begin()
+      local y = 0
+      for _, item in ipairs(win.options or {}) do
+        local picked = item.name == win.current
+        list:box("runeOption", 0, y, 940, 94, picked and W.picked or C.clear, function()
+          M.SetRune(win.key, item.name)
+          closeRuneWindow()
+          if type(win.onDone) == "function" then
+            win.onDone()
+          end
+        end)
+        if picked then
+          list:box(nil, 0, y, 8, 94, W.accent)
+        end
+        local labelText = item.label or item.name
+        if item.missing then
+          labelText = labelText .. " " .. TEXT.runeMissing
+        end
+        if nil == item.name then
+          labelText = TEXT.runeNone
+        end
+        list:label(36, y, 860, 94, labelText, 34, picked and W.accent or W.dark,
+          TextAnchor.MiddleLeft, true)
+        list:box(nil, 14, y + 93, 910, 1, W.line)
+        y = y + 94
+      end
+      list:finish()
+      win.contentRect.sizeDelta = Vector2.New(0, math.max(y, 1))
+    end
+
+    local function openRuneWindow(key, onDone)
+      local win = ensureRuneWindow()
+      win.key = key
+      win.current = M.Rune(key)
+      win.onDone = onDone
+      local options, seen = {}, {}
+      local liveCount = 0
+      local ok, names = pcall(function()
+        if type(M.RunePresets) == "function" then
+          return M.RunePresets()
+        end
+        return nil
+      end)
+      if ok and type(names) == "table" then
+        for _, value in ipairs(names) do
+          local name = tostring(value or "")
+          if "" ~= name and not seen[name] then
+            seen[name] = true
+            liveCount = liveCount + 1
+            options[#options + 1] = {name = name, label = name}
+          end
+        end
+      end
+      win.liveCount = liveCount
+      local list = {{name = nil}}
+      for _, option in ipairs(options) do
+        list[#list + 1] = option
+      end
+      if nil ~= win.current and not seen[win.current] then
+        list[#list + 1] = {name = win.current, label = win.current, missing = true}
+      end
+      win.options = list
+      win.root:SetActive(true)
+      win.root.transform:SetAsLastSibling()
+      win.contentRect.anchoredPosition = Vector2.New(0, 0)
+      drawRuneWindow(win)
+    end
+
     local browse = {c = 1, b = 1}
     local refresh
     local function safeRefresh()
@@ -4113,6 +4277,23 @@ BRTNW.Define("boss_presets", function(F)
       return y + ROW
     end
 
+    local function runeRow(ctx, y)
+      local D = dracula()
+      local name = M.Rune(ctx.key)
+      local status = name or TEXT.runeNotSet
+      layer:label(10, y, 260, ROW, TEXT.rune, 32, C.white, TextAnchor.MiddleLeft, true)
+      layer:label(280, y, 880, ROW, status, 28, nil ~= name and D.green or C.soft, TextAnchor.MiddleLeft, true)
+      layer:box("runeConfigure", 1200, y + 12, 340, ROW - 24, D.purple, function()
+        xpcall(function()
+          openRuneWindow(ctx.key, safeRefresh)
+        end, function(err)
+          BRTNW.Log("BOSS_PRESETS_RUNE_PANEL " .. debug.traceback(err))
+        end)
+      end)
+      layer:label(1200, y + 12, 340, ROW - 24, TEXT.runeSelect, 30, D.bg, TextAnchor.MiddleCenter)
+      return y + ROW
+    end
+
     local function autoRow(ctx, y)
       local D = dracula()
       local on = M.IsAuto(ctx.key)
@@ -4274,6 +4455,7 @@ BRTNW.Define("boss_presets", function(F)
         28, C.soft, TextAnchor.MiddleLeft, true)
       y = y + 60
       y = absorbRow({key = key}, y)
+      y = runeRow({key = key}, y)
       y = stuntSection(ctx, plan, preset, y, true)
       y = cardSection(ctx, plan, preset, y, true)
       return y
@@ -4306,6 +4488,7 @@ BRTNW.Define("boss_presets", function(F)
         local plan = M.Plan(ctx)
         y = autoRow(ctx, y)
         y = absorbRow(ctx, y)
+        y = runeRow(ctx, y)
         y = stuntSection(ctx, plan, preset, y)
         y = cardSection(ctx, plan, preset, y)
       end
@@ -4323,15 +4506,18 @@ BRTNW.Define("boss_presets", function(F)
       local _, _, contentIndex, bossIndex = M.Selected()
       browse = {c = contentIndex, b = bossIndex}
       closeSkillWindow()
+      closeRuneWindow()
       closeAbsorbPlanner()
       safeRefresh()
     end, ShowHotkeys = function()
       pageMode = "hotkey"
       closeSkillWindow()
+      closeRuneWindow()
       closeAbsorbPlanner()
       safeRefresh()
     end, Hide = function()
       closeSkillWindow()
+      closeRuneWindow()
       closeAbsorbPlanner()
     end, Roles = function()
       local list = {}
@@ -4343,6 +4529,14 @@ BRTNW.Define("boss_presets", function(F)
           list[#list + 1] = r
         end
         for _, r in ipairs(skillWindow.list.roles) do
+          list[#list + 1] = r
+        end
+      end
+      if nil ~= runeWindow then
+        for _, r in ipairs(runeWindow.body.roles) do
+          list[#list + 1] = r
+        end
+        for _, r in ipairs(runeWindow.list.roles) do
           list[#list + 1] = r
         end
       end
