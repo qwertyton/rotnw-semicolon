@@ -75,12 +75,14 @@ for label, blob in [("base outer", s0["Main.lua"]), ("patched outer", s1["Main.l
 patched = s1["Main.lua"]
 wrapper = WRAPPER.read_bytes()
 source_path = ROOT / "src" / "boss_presets.lua"
+apocalypse_path = ROOT / "src" / "apocalypse_auto.lua"
 dismantle_path = ROOT / "src" / "dismantle_filters.lua"
-assert META["featureVersion"] == "0.9.3"
+assert META["featureVersion"] == "0.9.5"
 assert sha(wrapper) == META["wrapperSha256"]
 assert len(wrapper) == META["wrapperSize"]
 assert sha(patched) == META["patchedOuterSha256"]
 assert sha(source_path.read_bytes()) == META["bossPresetsSourceSha256"]
+assert sha(apocalypse_path.read_bytes()) == META["apocalypseAutoSourceSha256"]
 assert sha(dismantle_path.read_bytes()) == META["dismantleFiltersSourceSha256"]
 print("wrapper present in outer", wrapper in patched, "wrapper is valid")
 setter(wrapper)
@@ -95,9 +97,10 @@ before_chunk = luac54dump.parse(before_outer)
 after_chunk = luac54dump.parse(patched)
 assert len(before_chunk.main.protos) == len(after_chunk.main.protos)
 replaced = int(META["bossPresetsProtoIndex"])
+replaced_apocalypse = int(META["apocalypseAutoProtoIndex"])
 replaced_dismantle = int(META["dismantleFiltersProtoIndex"])
 for index in range(len(before_chunk.main.protos)):
-    if index in (replaced, replaced_dismantle):
+    if index in (replaced, replaced_apocalypse, replaced_dismantle):
         continue
     bs, be = before_chunk.main.proto_ranges[index]
     as_, ae = after_chunk.main.proto_ranges[index]
@@ -110,6 +113,14 @@ replacement_strings = [value for value in after_chunk.main.protos[replaced].stri
 for required in (b"Absorb Plan", b"Configure", b"AbsorbDraft", b"BRTNW_BossPresets_", b"SetAbsorb", b"Absorb"):
     assert any(required in value for value in replacement_strings), required
 print("Boss Presets proto", replaced, "validated")
+
+as_, ae = after_chunk.main.proto_ranges[replaced_apocalypse]
+assert ae - as_ == int(META["apocalypseAutoProtoSize"])
+assert sha(patched[as_:ae]) == META["apocalypseAutoProtoSha256"]
+apocalypse_strings = [value for value in after_chunk.main.protos[replaced_apocalypse].strings() if value]
+for required in (b"BRTNW_ApocalypseAuto_",):
+    assert any(required in value for value in apocalypse_strings), required
+print("Apocalypse Auto proto", replaced_apocalypse, "validated")
 
 as_, ae = after_chunk.main.proto_ranges[replaced_dismantle]
 assert ae - as_ == int(META["dismantleFiltersProtoSize"])

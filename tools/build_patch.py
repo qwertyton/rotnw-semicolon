@@ -44,9 +44,11 @@ TARGET_IN_GAME = Path(
     r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
 )
 TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
-FEATURE_VERSION = "0.9.3"
+FEATURE_VERSION = "0.9.5"
 BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
 BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"
+APOCALYPSE_AUTO_SOURCE = ROOT / "src" / "apocalypse_auto.lua"
+APOCALYPSE_AUTO_MARKER = b"BRTNW_ApocalypseAuto_"
 DISMANTLE_FILTERS_SOURCE = ROOT / "src" / "dismantle_filters.lua"
 DISMANTLE_FILTERS_MARKER = b"BRTNW_DismantleFilters_"
 
@@ -97,6 +99,8 @@ LEGACY_PATCHED_BUNDLE_SHA256 = [
     "330898925532A76DEC4848952707CCC611C3AA2ACAB8554085A7DFF51F22909A",
     "680CBF5C949A2117725A6F5003C0D9672A1B98440676E0F9DE6063FDD09E49D4",
     "023637BE92AF317658B3A2D181F4A08D80B9AA666DAD10E55FD00BB162F94E11",
+    "28615CF8738BE9E05B9F938A63F413DEA7ADD058ED699DDB47403FB721F2CC0B",
+    "34D2818F4F8B99F2A27A9F97413C94A2717EC32BA18B87E00D464B657EA273AF",
 ]
 BASE_BACKUP_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
@@ -257,6 +261,45 @@ def compile_boss_presets_proto() -> bytes:
     proto = game_chunk[start:end]
     (build / "boss_presets.luac").write_bytes(game_chunk)
     (build / "boss_presets_proto.luac").write_bytes(proto)
+    return proto
+
+
+def compile_apocalypse_auto_proto() -> bytes:
+    """Compile the modified Apocalypse Auto feature as a game-VM proto."""
+    if not APOCALYPSE_AUTO_SOURCE.is_file():
+        raise RuntimeError(f"missing Apocalypse Auto source: {APOCALYPSE_AUTO_SOURCE}")
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    stock_path = build / "apocalypse_auto.stock.luac"
+    helper = Path(__file__).resolve().with_name("compile_lua544.py")
+    result = subprocess.run(
+        [str(lua544_python()), str(helper), str(APOCALYPSE_AUTO_SOURCE), str(stock_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Apocalypse Auto compile failed:\n" + result.stdout + "\n" + result.stderr
+        )
+
+    stock = stock_path.read_bytes()
+    stock_chunk = luac54dump.parse(stock)
+    if len(stock_chunk.main.proto_ranges) != 1:
+        raise RuntimeError(
+            "Apocalypse Auto source must compile to one top-level BRTNW.Define closure, "
+            f"found {len(stock_chunk.main.proto_ranges)}"
+        )
+    child_proto = stock_chunk.main.protos[0]
+    if not proto_has_string(child_proto, APOCALYPSE_AUTO_MARKER):
+        raise RuntimeError("compiled Apocalypse Auto closure is missing its store marker")
+    if not proto_has_string(child_proto, b"APOCALYPSE_AUTO "):
+        raise RuntimeError("compiled Apocalypse Auto closure is missing its log marker")
+
+    start, end = stock_chunk.main.proto_ranges[0]
+    game_chunk = luac54dump.stock_to_game_bytecode(stock)
+    proto = game_chunk[start:end]
+    (build / "apocalypse_auto.luac").write_bytes(game_chunk)
+    (build / "apocalypse_auto_proto.luac").write_bytes(proto)
     return proto
 
 
@@ -461,6 +504,7 @@ def main() -> int:
     print(f"outer loader bytes: {len(outer)}")
 
     boss_proto_index = find_outer_proto_index(outer, BOSS_PRESETS_MARKER)
+    apocalypse_proto_index = find_outer_proto_index(outer, APOCALYPSE_AUTO_MARKER)
     dismantle_proto_index = find_outer_proto_index(outer, DISMANTLE_FILTERS_MARKER)
     boss_proto = compile_boss_presets_proto()
     feature_outer = replace_outer_proto(
@@ -473,6 +517,19 @@ def main() -> int:
     print(
         f"patched Boss Presets proto {boss_proto_index}: "
         f"{len(boss_proto)} bytes, outer now {len(feature_outer)} bytes"
+    )
+
+    apocalypse_proto = compile_apocalypse_auto_proto()
+    feature_outer = replace_outer_proto(
+        feature_outer,
+        apocalypse_proto_index,
+        apocalypse_proto,
+        APOCALYPSE_AUTO_MARKER,
+        (b"APOCALYPSE_AUTO ",),
+    )
+    print(
+        f"patched Apocalypse Auto proto {apocalypse_proto_index}: "
+        f"{len(apocalypse_proto)} bytes, outer now {len(feature_outer)} bytes"
     )
 
     dismantle_proto = compile_dismantle_filters_proto()
@@ -521,6 +578,10 @@ def main() -> int:
         "bossPresetsSourceSha256": sha256(BOSS_PRESETS_SOURCE.read_bytes()),
         "bossPresetsProtoSha256": sha256(boss_proto),
         "bossPresetsProtoSize": len(boss_proto),
+        "apocalypseAutoProtoIndex": apocalypse_proto_index,
+        "apocalypseAutoSourceSha256": sha256(APOCALYPSE_AUTO_SOURCE.read_bytes()),
+        "apocalypseAutoProtoSha256": sha256(apocalypse_proto),
+        "apocalypseAutoProtoSize": len(apocalypse_proto),
         "dismantleFiltersProtoIndex": dismantle_proto_index,
         "dismantleFiltersSourceSha256": sha256(DISMANTLE_FILTERS_SOURCE.read_bytes()),
         "dismantleFiltersProtoSha256": sha256(dismantle_proto),

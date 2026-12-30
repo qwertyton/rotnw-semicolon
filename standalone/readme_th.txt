@@ -62,6 +62,10 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
   และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
   ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
+- v0.9.5: ปรับ logic Absorb ให้เลือก trait ตรงชนิดตามแผน: คุณภาพสี แดง > ส้ม > ม่วง > ฟ้า > เขียว,
+  ค่าสูงสุดในสีเดียวกัน, คง trait เดิมถ้าไม่มี trait ที่ต้องการ, รองรับ `=` และ pool ร่วมของอาวุธ
+- v0.9.4: แก้ Absorb ไม่โอน trait สีส้มเมื่อไม่มีสีแดงใน Starcore โดยไม่ให้การป้องกัน
+  Stellar Power บล็อก trait สีส้มที่อยู่ในแผน (แม้ช่องมี trait แดงครบและมี special attr ในแผน)
 - v0.9.3: แก้ Auto switch ไม่ทำงาน (hook XHDamageShow.Init ไม่ติดเพราะไม่มี fingerprint
   ใน loader) โดย wrap `Display.Init` ตรง ๆ แทน
 - v0.9.2: เพิ่มโหมด Auto switch ต่อ Boss Preset: หลังตีโดนบอสครั้งแรก ระบบจะสลับการ์ด,

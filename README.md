@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.9.3)
+# rotnw-semicolon (v0.9.5)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -288,6 +288,15 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-30: build v0.9.5 ปรับ logic เลือก trait ของ Absorb ให้ตรงตามชนิดที่แผนกำหนด:
+  ต่อ key เลือกตามคุณภาพสี แดง > ส้ม > ม่วง > ฟ้า > เขียว แล้วค่าพลังสูงสุดในสีนั้น,
+  ไม่ให้ Stellar/season/`strength()` แซงลำดับคุณภาพหรือเปลี่ยนชนิด trait, ถ้าไม่มีتی trait
+  ที่ต้องการในคุณภาพที่เปิดใช้จะคง trait เดิม, รองรับ `=` แบบกลุ่มตัวเลือก และ pool ร่วม
+  ระหว่างอาวุธโดยเลือกจาก roll ที่เหลือตามลำดับเดิม; เพิ่มเทสต์ `tools\test_apocalypse_auto.py`
+- 2026-12-30: build v0.9.4 แก้ Absorb ไม่ยอมโอน trait สีส้มเมื่อไม่มีสีแดงใน Starcore:
+  trait สีส้มที่อยู่ในแผนจะไม่ถูกบล็อกเพราะการป้องกัน Stellar Power อีกต่อไป
+  (แม้ช่องมี trait แดงครบและแผนมี special attr ที่นับ Stellar อยู่) โดยแพตช์ proto 40
+  `apocalypse_auto_transfer` จาก `src\apocalypse_auto.lua` พร้อมเทสต์ `tools\test_apocalypse_auto.py`
 - 2026-12-29: build v0.9.3 แก้ Auto switch ไม่ทำงานในเกมจริง: เปลี่ยนจาก `F:After(XHDamageShow, "Init")`
   ที่ล้มเหลวเพราะ loader ไม่มี fingerprint `XHDamageShow|Init` เป็นการ wrap `Display.Init` ตรง ๆ
   (คงผลลัพธ์เดิมทุกค่าและกัน error ใน callback ไม่ให้กระทบเกม) พร้อมอัปเดตเทสต์ให้จำลอง error fingerprint
@@ -375,6 +384,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `M.AutoMatches` / `M.ApplyTo` / `M.Busy`, `M.Plan` ส่ง `key`;
   hook `XHDamageShow.Init` เพื่อดักการตีโดนครั้งแรก)
 - `src\dismantle_filters.lua` - แหล่งที่มาของฟีเจอร์ Recycle & Dismantle Filters
+- `src\apocalypse_auto.lua` - แหล่งที่มา Apocalypse Auto (แก้ logic เลือก trait ตามชนิด/คุณภาพสีและไม่ให้ Stellar Power บล็อก)
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
@@ -384,13 +394,14 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `OnClose` / `RefreshTargetList`)
 - `dist\BRTNW_Main.bundle` - loader bundle ที่แพตช์แล้ว
 - `dist\patch.json` - hash และ metadata ของ patch
-- `tools\build_patch.py` - compile `src\boss_presets.lua` และ `src\dismantle_filters.lua`
-  เป็น Lua 5.4.4 bytecode แทน proto 40 และ proto 42 ของ outer loader
+- `tools\build_patch.py` - compile `src\boss_presets.lua`, `src\apocalypse_auto.lua` และ
+  `src\dismantle_filters.lua` เป็น Lua 5.4.4 bytecode แทน proto 39, 40 และ 41 ของ outer loader
   แล้วห่อ embedded Main ด้วย `src\bridge.lua`
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
 - `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (25 scenarios)
+- `tools\test_apocalypse_auto.py` - ทดสอบลำดับคุณภาพสี ค่าพลังสูงสุด `=` pool ร่วม และการคง trait เดิม
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
 - `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan และ Auto switch flag
 - `tools\test_boss_target_auto.py` - ทดสอบ Auto Switch ใน Lua mock (12 scenarios:
@@ -404,20 +415,25 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.9.3)
+### Hash สำคัญของ build ปัจจุบัน (v0.9.5)
 
 - Standalone EXE SHA-256:
-  `E29EEDF6E5309114096DB601807AA31CE0AE05F7E1AF002D739A370E5991866E`
+  `B8162A5FC0B3C48FF75867FE564588D554960BB915DD2DAF73801C312729DB62`
 - Base BetterRTNW loader SHA-256 (v0.1.7):
   `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `28615CF8738BE9E05B9F938A63F413DEA7ADD058ED699DDB47403FB721F2CC0B`
+  `266B05928C328663BF4D67BAED10A72BAE1139296913E50360FCC8656695EB65`
 - Boss Presets source SHA-256:
   `15FA84FD1BDEEAF5B6D7BAF856259B721E484938F219168FDDC454219081EA76`
 - Boss Presets proto 39 SHA-256:
   `DDE3EAF33DCF5E26182FB95E0CF83FDBE0F141D039CC7C2A6229C0F59CB296E0`
+- Apocalypse Auto source SHA-256:
+  `3799CD34200FDE749EDD4E2DFF74CAFEF4D11543215E6CAED486228340115D28`
+- Apocalypse Auto proto 40 SHA-256:
+  `32B902A3EFDE5BC783D9815A8749BE48E8E0DA36E14F2DCE39BBB6006092E2A7`
+  (size 101550)
 - Dismantle Filters source SHA-256:
   `DE9D6E153F8210C7BBCE273E51AB78EE95D8989B837D06A2AF24D9A70D92F138`
 - Dismantle Filters proto 41 SHA-256:
@@ -426,6 +442,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - Bridge wrapper SHA-256:
   `FDA4B4A59BAA77D332F9640DF5A742A2F631186227016010E231A954E15B9437`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `34D2818F4F8B99F2A27A9F97413C94A2717EC32BA18B87E00D464B657EA273AF` (v0.9.4)
+  - `28615CF8738BE9E05B9F938A63F413DEA7ADD058ED699DDB47403FB721F2CC0B` (v0.9.3)
   - `023637BE92AF317658B3A2D181F4A08D80B9AA666DAD10E55FD00BB162F94E11` (v0.9.2)
   - `680CBF5C949A2117725A6F5003C0D9672A1B98440676E0F9DE6063FDD09E49D4` (v0.9.1)
   - `330898925532A76DEC4848952707CCC611C3AA2ACAB8554085A7DFF51F22909A` (v0.9.0)
