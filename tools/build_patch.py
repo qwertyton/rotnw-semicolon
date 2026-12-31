@@ -36,15 +36,15 @@ from odin_bundle import _dump_size, _read_size, read_bundle, write_bundle  # noq
 
 DEFAULT_BUNDLE = Path(
     r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea\Ragnarok The New World"
-    r"\v6\roworld\game_Data\PersistentData\Remote\0b"
-    r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
+    r"\v6\roworld\game_Data\PersistentData\Remote\d6"
+    r"\e1889e3acd4a418f30206474ca439a19_9efc025d858f570ac6210b747e4811d6.bundle"
 )
 TARGET_IN_GAME = Path(
-    r"Ragnarok The New World\v6\roworld\game_Data\PersistentData\Remote\0b"
-    r"\e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle"
+    r"Ragnarok The New World\v6\roworld\game_Data\PersistentData\Remote\d6"
+    r"\e1889e3acd4a418f30206474ca439a19_9efc025d858f570ac6210b747e4811d6.bundle"
 )
 TARGET_GAME_ROOT = Path(r"C:\Users\thana\AppData\Roaming\gnjoy\roworldsea")
-FEATURE_VERSION = "0.10.0"
+FEATURE_VERSION = "0.10.1"
 BOSS_PRESETS_SOURCE = ROOT / "src" / "boss_presets.lua"
 BOSS_PRESETS_MARKER = b"BRTNW_BossPresets_"
 APOCALYPSE_AUTO_SOURCE = ROOT / "src" / "apocalypse_auto.lua"
@@ -52,11 +52,13 @@ APOCALYPSE_AUTO_MARKER = b"BRTNW_ApocalypseAuto_"
 DISMANTLE_FILTERS_SOURCE = ROOT / "src" / "dismantle_filters.lua"
 DISMANTLE_FILTERS_MARKER = b"BRTNW_DismantleFilters_"
 
-# BetterRTNW v0.1.7 loader (current base).
-KNOWN_BASE_BUNDLE_SHA256 = "BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5"
-# Earlier BetterRTNW loader that may still be installed or backed up.
+# BetterRTNW v0.1.7 loader wrapped around the 2026-12-31 game patch bundle.
+KNOWN_BASE_BUNDLE_SHA256 = "C025E42FBA86166665D314693ABDD3095A9489DE31B1F68D6E450C3F0413339C"
+# Earlier BetterRTNW loader / stock game bundles that may still be installed or backed up.
 LEGACY_BASE_BUNDLE_SHA256 = [
     "BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F",
+    "BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5",
+    "C6D06F8ECDEAE2B3827F7DDE665C82E7D4B902B40109EEE32A2FF563604FA2F9",
 ]
 # Earlier patched bundles produced by this project that may still be installed.
 LEGACY_PATCHED_BUNDLE_SHA256 = [
@@ -106,8 +108,11 @@ LEGACY_PATCHED_BUNDLE_SHA256 = [
     "40839FFCF16CB1634C9003AC9CEE46A90D615D240E0954C3DE736032D7BE0A7B",
     "E4CCA4D10F18E69DF7EE18863F16570E540379A7C13FA85B1B404A00C6C72D39",
     "EA55A12D340725768EAB9F4A7B18428ECEFE2B0DA0A30D5A46B1EC885F579C89",
+    "7A5A2B235A69DA857CE8004F2B6772EE73E2E6B52C81053CA1D86CCA323EDF1F",
+    "B2C869E07551FE771A99EF21C3AF889A5D34CB63C71B4CC283D724572CDA78E6",
 ]
 BASE_BACKUP_CANDIDATES = [
+    ROOT / "build" / "BRTNW_Main-d6-base.bundle",
     Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
     / "BRTNW-Absorb-After-Boss"
     / "base-BRTNW_Main.bundle",
@@ -135,8 +140,6 @@ def resolve_base_bundle(arg: str | None) -> Path:
             return candidate
     if DEFAULT_BUNDLE.exists():
         digest = sha256(DEFAULT_BUNDLE.read_bytes())
-        if digest in (KNOWN_BASE_BUNDLE_SHA256, *LEGACY_BASE_BUNDLE_SHA256):
-            return DEFAULT_BUNDLE
         raise RuntimeError(
             f"the installed loader hash is {digest}, not the known original base bundle. "
             "Refusing to wrap a loader that may already be patched. Restore the base backup "

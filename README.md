@@ -1,4 +1,4 @@
-# rotnw-semicolon (v0.10.0)
+# rotnw-semicolon (v0.10.1)
 
 เพิ่มความสามารถให้ BetterRTNW:
 
@@ -326,6 +326,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-31: build v0.10.1 แก้ Rune Engine Preset ให้รองรับ object แบบ `userdata` ของเกม
+  (รายชื่อ preset ขึ้นครบและสลับ Rune ได้) และรองรับแพตช์เกม 2026-12-31 ที่เปลี่ยน loader bundle
+  เป็น `Remote\d6\e1889e...9efc....bundle` โดยคงไฟล์แพตช์เกมใหม่ไว้ครบ
 - 2026-12-30: build v0.10.0 เพิ่ม **Rune Engine Preset** ใน Boss Presets และ Hotkey Presets:
   แต่ละ preset เลือก preset ของ Rune Engine ในเกมได้ (แถว Rune → Select) ตอน Apply
   จะสลับ Rune เป็น **ขั้นตอนสุดท้ายหลัง Absorb** (Cards → Special Skills → Absorb → Rune),
@@ -458,7 +461,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
 - `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
 - `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
-- `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (35 scenarios รวม Rune Engine preset)
+- `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (36 scenarios รวม Rune Engine preset)
 - `tools\test_apocalypse_auto.py` - ทดสอบลำดับคุณภาพสี ค่าพลังสูงสุด `=` pool ร่วม และการคง trait เดิม
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
 - `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan, Auto switch flag และ Rune preset
@@ -473,16 +476,16 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.10.0)
+### Hash สำคัญของ build ปัจจุบัน (v0.10.1)
 
 - Standalone EXE SHA-256:
-  `EB588D11AC988CEE71FD027457EBD86587BCE74FB57804E08B32E31B5E613B58`
-- Base BetterRTNW loader SHA-256 (v0.1.7):
-  `BDB28B7CFC95CC3029759C346000F9A8E36A8D6EE1283AB973594FB8B46B81A5`
+  `C54F1063939C7BDA6D0B3B70CA434DD31AE35D316EE90B2254845638DF802189`
+- Base BetterRTNW loader SHA-256 (v0.1.7, wrapped for 2026-12-31 game patch):
+  `C025E42FBA86166665D314693ABDD3095A9489DE31B1F68D6E450C3F0413339C`
 - Legacy base BetterRTNW loader SHA-256:
   `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
 - Patched bundle SHA-256:
-  `7A5A2B235A69DA857CE8004F2B6772EE73E2E6B52C81053CA1D86CCA323EDF1F`
+  `64B2179CDABF921EDB2C323AAC50568703C888AC4E10AAA29AF6A87C0127A087`
 - Boss Presets source SHA-256:
   `62C085DAA9F8AC4F4168620436F3F4A6BFAF1521FF55E75F91CC5FB0C55EE1C0`
 - Boss Presets proto 39 SHA-256:
@@ -499,9 +502,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `4B5786AD931AEEC26754C4A259A728D12D49B4F716B0C175E294F9628E85BF89`
   (size 37090)
 - Bridge wrapper SHA-256:
-  `2C53C2D5086F23D12F0C9AF11B460ACF417C78CA0B5A5BA970BE15F72367A1A1`
-  (size 92203)
+  `7D42D94AFAE81682F3B142FC3527971E0EDD0E79F3A7FBD7A3186307ECD6B82B`
+  (size 92647)
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `B2C869E07551FE771A99EF21C3AF889A5D34CB63C71B4CC283D724572CDA78E6` (v0.10.0 fix, 2026-12-31)
+  - `7A5A2B235A69DA857CE8004F2B6772EE73E2E6B52C81053CA1D86CCA323EDF1F` (v0.10.0)
   - `EA55A12D340725768EAB9F4A7B18428ECEFE2B0DA0A30D5A46B1EC885F579C89` (v0.9.9)
   - `E4CCA4D10F18E69DF7EE18863F16570E540379A7C13FA85B1B404A00C6C72D39` (v0.9.8)
   - `40839FFCF16CB1634C9003AC9CEE46A90D615D240E0954C3DE736032D7BE0A7B` (v0.9.7)

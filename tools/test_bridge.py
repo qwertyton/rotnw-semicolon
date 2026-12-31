@@ -1020,6 +1020,41 @@ do
     "rejected rune log")
 end
 
+-- 36. Real game objects are userdata: accept them when listing and switching.
+do
+  local env = makeEnv()
+  local function userdataScheme(id, name, unlocked)
+    local ud = io.tmpfile()
+    local fields = {
+      id = id,
+      name = name,
+      unlock = unlocked ~= false,
+      schoolConfig = {Id = id, Type = env.CONST.Scheme.Type.Talent},
+      GetName = function(self) return self.name end,
+      GetUnLockStatus = function(self) return self.unlock end,
+    }
+    debug.setmetatable(ud, {__index = fields})
+    return ud
+  end
+  local schemes = {userdataScheme(7, "UD Preset"), userdataScheme(8, "UD Other")}
+  local listUd = io.tmpfile()
+  debug.setmetatable(listUd, {
+    __index = function(_, k) return schemes[k] end,
+    __len = function() return #schemes end,
+  })
+  env.SchemeModel.GetSchemeListByType = function()
+    return listUd
+  end
+  env:setRune("bossA", "UD Preset")
+  assert_true(env:installBridge())
+  local names = env.BRTNW.BossPresets.RunePresets()
+  assert_equal(#names, 2, "userdata rune presets listed")
+  assert_equal(names[1], "UD Preset", "userdata scheme name")
+  env:apply({key = "bossA", marker = 26})
+  assert_equal(#env.changeCalls, 1, "userdata scheme switched")
+  assert_equal(env.changeCalls[1].schemeId, 7, "userdata scheme id")
+end
+
 return "ALL TESTS PASSED"
 '''
 

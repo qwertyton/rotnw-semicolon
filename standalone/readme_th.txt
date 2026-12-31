@@ -117,8 +117,8 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
   %LOCALAPPDATA%\BRTNW-Absorb-After-Boss\
 
 ไฟล์ loader ที่ถูกแก้เป็นของ BetterRTNW:
-  Ragnarok The New World\v6\roworld\game_Data\PersistentData\Remote\0b\
-  e1889e3acd4a418f30206474ca439a19_5759d19a3a25ac896661af595122da0b.bundle
+  Ragnarok The New World\v6\roworld\game_Data\PersistentData\Remote\d6\
+  e1889e3acd4a418f30206474ca439a19_9efc025d858f570ac6210b747e4811d6.bundle
 (หรือ v7 ตามที่พบในเครื่อง)
 
 ก่อนเขียนไฟล์จะตรวจ SHA-256 ของ loader เดิมและไฟล์ที่ฝังในโปรแกรมเสมอ

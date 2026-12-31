@@ -367,8 +367,13 @@ local function install()
     return types and types.Talent
   end
 
+  local function isGameValue(value)
+    local kind = type(value)
+    return "table" == kind or "userdata" == kind
+  end
+
   local function runeSchemeName(data)
-    if type(data) ~= "table" then
+    if not isGameValue(data) then
       return ""
     end
     local ok, name = pcall(function()
@@ -384,10 +389,16 @@ local function install()
         return text
       end
     end
-    local cfg = data.schoolConfig
-    local cfgName = cfg and cfg.Name
-    if nil ~= cfgName then
-      return tostring(cfgName)
+    local okCfg, cfg = pcall(function()
+      return data.schoolConfig
+    end)
+    if okCfg and isGameValue(cfg) then
+      local okName, cfgName = pcall(function()
+        return cfg.Name
+      end)
+      if okName and nil ~= cfgName then
+        return tostring(cfgName)
+      end
     end
     return ""
   end
@@ -396,11 +407,12 @@ local function install()
     ensureRuneModules()
     local model = gameGlobal("SchemeModel")
     local schemeType = runeType()
-    if nil == schemeType or nil == model or type(model.GetSchemeListByType) ~= "function" then
+    if nil == schemeType or not isGameValue(model)
+      or type(model.GetSchemeListByType) ~= "function" then
       return nil, nil, "rune-engine-unavailable"
     end
     local ok, list = pcall(model.GetSchemeListByType, model, schemeType)
-    if not ok or type(list) ~= "table" then
+    if not ok or not isGameValue(list) then
       return nil, nil, "rune-engine-unavailable"
     end
     return list, schemeType, nil
@@ -447,12 +459,16 @@ local function install()
       return false, "locked"
     end
     local controller = gameGlobal("SchemeController")
-    if nil == controller or type(controller.ChangeScheme) ~= "function" then
+    if not isGameValue(controller) or type(controller.ChangeScheme) ~= "function" then
       return false, "rune-engine-unavailable"
     end
-    local cfg = target.schoolConfig
-    local targetType = cfg and cfg.Type or schemeType
-    local targetId = target.id
+    local okFields, cfg, targetId = pcall(function()
+      return target.schoolConfig, target.id
+    end)
+    if not okFields then
+      return false, "invalid-preset"
+    end
+    local targetType = isGameValue(cfg) and cfg.Type or schemeType
     if nil == targetType or nil == targetId then
       return false, "invalid-preset"
     end
