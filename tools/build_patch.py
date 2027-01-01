@@ -156,20 +156,8 @@ def lua_literal(data: bytes) -> str:
 
 
 def lua544_python() -> Path:
-    """Return the Python that has Lupa 1.11 (Lua 5.4.4)."""
-    configured = os.environ.get("RTNW_LUA544_PYTHON")
-    candidates = [
-        Path(configured) if configured else None,
-        ROOT.parent / "tools" / "py310" / "python" / "python.exe",
-    ]
-    for candidate in candidates:
-        if candidate is not None and candidate.exists():
-            return candidate
-    raise RuntimeError(
-        "Python 3.10 with Lupa 1.11 (Lua 5.4.4) was not found. "
-        "Set RTNW_LUA544_PYTHON to a compatible python.exe; stock Lua 5.4.8 "
-        "bytecode does not execute correctly in the game's renumbered VM."
-    )
+    """Return the Python that runs compile_lua544.py (which uses vendored Lua 5.4.4)."""
+    return Path(sys.executable)
 
 
 def compile_wrapper(original_main: bytes) -> bytes:
@@ -461,7 +449,7 @@ def get_main_textasset(serialized: bytes):
 
 def patch_serialized(serialized: bytes, new_script: bytes) -> bytes:
     sf, (object_id, obj) = get_main_textasset(serialized)
-    raw = obj.get_raw_data()
+    raw = bytes(obj.get_raw_data())
     name_len = int.from_bytes(raw[0:4], "little")
     pos = 4 + name_len
     script_len = int.from_bytes(raw[pos:pos + 4], "little")

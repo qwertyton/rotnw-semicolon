@@ -1165,7 +1165,7 @@ local function install()
   -- (including no guild at all). The state starts blocked until the live
   -- RoleInfoModel confirms the guild name or the playerId. Blocked only
   -- disables the gated features (never rewrites their saved PlayerPrefs
-  -- preference) and hides their entries from BetterRTNW Settings.
+  -- preference) and hides their entries from Semicolon Settings.
   local k_GuildGateName = "HorizOn"
   local k_GuildGateExtraPlayerIds = {
     ["60016915"] = true,
@@ -2718,7 +2718,7 @@ local function install()
   installGuildGate()
 
   -- Own guild check: log the active character's guild name from the live
-  -- RoleInfoModel so any user can verify it from BRTNW_loader.log. The name is
+  -- RoleInfoModel so any user can verify it from rotnw-semicolon.log. The name is
   -- logged once when first available and again whenever it changes.
   local function installOwnGuildWatch()
     if type(root.Define) ~= "function" then

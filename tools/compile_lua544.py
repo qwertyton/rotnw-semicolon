@@ -1,41 +1,55 @@
-"""Compile a Lua source file with Lupa 1.11 (bundled Lua 5.4.4).
+"""Compile a Lua source file to stock Lua 5.4.4 bytecode.
 
-Usage: python310 compile_lua544.py source.lua output.luac
+Uses the vendored Lua 5.4.4 interpreter (tools/vendor/lua54/lua54.exe).
+RTNW reports Lua 5.4.4 in tolua.dll, so stock bytecode must be produced by
+that exact Lua version before build tools renumber opcodes for the game VM.
 
-RTNW reports Lua 5.4.4 in tolua.dll; Lupa 1.11 is the last Lupa release that
-bundles 5.4.4. Running this helper with that interpreter produces stock 5.4.4
-bytecode, which build_patch.py then renumbers for the game's custom VM.
+Usage: python compile_lua544.py source.lua output.luac
 """
 
-from pathlib import Path
-import sys
+from __future__ import annotations
 
-import lupa
-from lupa import LuaRuntime
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def lua54_exe() -> Path:
+    configured = os.environ.get("RTNW_LUA54_EXE")
+    candidates = [
+        Path(configured) if configured else None,
+        ROOT / "tools" / "vendor" / "lua54" / "lua54.exe",
+    ]
+    for candidate in candidates:
+        if candidate is not None and candidate.is_file():
+            return candidate
+    raise RuntimeError(
+        "Lua 5.4.4 executable was not found. Expected tools/vendor/lua54/lua54.exe "
+        "or set RTNW_LUA54_EXE."
+    )
+
+
+def compile_lua(source_path: Path, output_path: Path) -> None:
+    script = Path(__file__).resolve().with_name("lua544_compile.lua")
+    result = subprocess.run(
+        [str(lua54_exe()), str(script), str(source_path), str(output_path)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "Lua 5.4.4 compile failed:\n" + result.stdout + "\n" + result.stderr
+        )
 
 
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
         return 2
-    if not getattr(lupa, "__version__", "").startswith("1.11"):
-        print(
-            f"Lupa 1.11 is required (Lua 5.4.4); got {lupa.__version__}",
-            file=sys.stderr,
-        )
-        return 2
-
-    source = Path(sys.argv[1]).read_bytes()
-    if source.startswith(b"\xef\xbb\xbf"):
-        source = source[3:]
-    runtime = LuaRuntime(encoding=None)
-    set_source = runtime.eval("function(s) _src = s end")
-    set_source(source)
-    bytecode = runtime.execute(
-        "local f, e = load(_src, '@wrapper'); "
-        "if not f then error(e) end; return string.dump(f)"
-    )
-    Path(sys.argv[2]).write_bytes(bytecode)
+    compile_lua(Path(sys.argv[1]), Path(sys.argv[2]))
     return 0
 
 

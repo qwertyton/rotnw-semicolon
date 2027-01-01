@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST_META = ROOT / "dist" / "patch.json"
-DEFAULT_EXE = Path("D:/rotnw-semicolon/rotnw-semicolon.exe")
+DEFAULT_EXE = Path(os.environ.get("ROTNW_OUTPUT_DIR", "D:/rotnw-semicolon")) / "rotnw-semicolon.exe"
 
 
 def sha256_file(path: Path) -> str:
@@ -61,20 +61,13 @@ def main() -> int:
     exe = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_EXE
     assert exe.is_file(), f"missing exe: {exe}"
     meta = json.loads(DIST_META.read_text(encoding="utf-8"))
-    base_hash = meta["baseBundleSha256"].upper()
+    stock_meta = meta["stockGameBundleSha256"]
+    base_hash = (stock_meta[0] if isinstance(stock_meta, list) else stock_meta).upper()
     patched_hash = meta["patchedBundleSha256"].upper()
     rel = Path(meta["targetRelativePath"])
-    real_local = Path(os.environ["LOCALAPPDATA"])
-    source_backup = None
-    for candidate in (
-        real_local / "BRTNW-Absorb-After-Boss" / "base-BRTNW_Main.bundle",
-        real_local / "BRTNW-Absorb-After-Boss" / f"foreign-BRTNW_Main-{base_hash}.bundle",
-        real_local / "BetterRTNW" / "absorb-after-boss-preset" / "base-BRTNW_Main.bundle",
-    ):
-        if candidate.is_file() and sha256_file(candidate) == base_hash:
-            source_backup = candidate
-            break
-    assert source_backup is not None, "original loader backup missing or invalid"
+    source_backup = ROOT / "assets" / "stock-main-d6.bundle"
+    assert source_backup.is_file(), f"missing stock bundle fixture: {source_backup}"
+    assert sha256_file(source_backup) == base_hash, "stock bundle fixture hash mismatch"
 
     work = Path(tempfile.mkdtemp(prefix="brtnw-installer-test-"))
     fake_local = work / "localappdata"
@@ -91,23 +84,26 @@ def main() -> int:
         return root, target
 
     try:
-        # 1. Fresh base install/uninstall cycle.
+        # 1. Fresh stock-game install/uninstall cycle (no BetterRTNW installed).
         root6, target6 = make_root("roworldsea", rel)
         rc, out, err = run(exe, env, "--game-root", str(root6), "--verify")
-        assert rc == 0 and "BetterRTNW loader" in out, (rc, out, err)
+        assert rc == 0 and "Original game loader" in out, (rc, out, err)
         assert not state_dir.exists(), "verify must not write state"
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--install")
         assert rc == 0, (rc, out, err)
         assert sha256_file(target6) == patched_hash
         assert sha256_file(state_dir / "base-BRTNW_Main.bundle") == base_hash
+        assert "no BetterRTNW required" in out, (rc, out, err)
+        assert not (fake_local / "BetterRTNW").exists(), "installer must not create BetterRTNW state"
         state = json.loads((state_dir / "state.json").read_text(encoding="utf-8"))
         assert state["lastInstall"]["installedSha256"] == patched_hash
-        print("PASS fresh install")
+        assert state["lastInstall"]["previousKind"] == "stock"
+        print("PASS fresh stock install")
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--install")
         assert rc == 0 and sha256_file(target6) == patched_hash
-        assert "v0.10.1" in out
+        assert "v1.0.0" in out, (rc, out, err)
         print("PASS install idempotent")
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--verify")
@@ -116,9 +112,11 @@ def main() -> int:
 
         rc, out, err = run(exe, env, "--game-root", str(root6), "--uninstall")
         assert rc == 0 and sha256_file(target6) == base_hash, (rc, out, err)
+        assert "Restored the original game loader" in out, (rc, out, err)
         assert (state_dir / "base-BRTNW_Main.bundle").is_file()
         rc, out, err = run(exe, env, "--game-root", str(root6), "--uninstall")
         assert rc == 0 and sha256_file(target6) == base_hash, (rc, out, err)
+        assert "already installed" in out, (rc, out, err)
         print("PASS uninstall and idempotence")
 
         # 2. Unknown loader must never be overwritten or restored over.
@@ -195,12 +193,12 @@ def main() -> int:
         assert rc == 0 and str(root6) in out, (rc, out, err)
         rc, out, err = run(exe, env, input_text="1\n5\n3\ny\n0\n")
         assert rc == 0, (rc, out, err)
-        assert sha256_file(target6) == base_hash, "menu uninstall did not restore base"
+        assert sha256_file(target6) == base_hash, "menu uninstall did not restore stock"
         print("PASS saved root and interactive menu")
 
         # 6. Version and online update check against a local mock GitHub release API.
         rc, out, err = run(exe, env, "--version")
-        assert rc == 0 and "0.10.1" in out, (rc, out, err)
+        assert rc == 0 and "1.0.0" in out, (rc, out, err)
 
         fake_exe = b"MZ" + b"fake-exe-payload" * 20
         fake_sha = hashlib.sha256(fake_exe).hexdigest().upper()

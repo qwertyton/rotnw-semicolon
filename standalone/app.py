@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Standalone installer for the BetterRTNW Absorb After Boss Preset bridge.
+"""Standalone installer for the rotnw-semicolon mod loader.
 
 This program embeds a ready-to-install BRTNW_Main.bundle and replaces the
-BetterRTNW loader bundle in the game folder. It needs no Python installation
-when built with PyInstaller, and it keeps a verified backup of the original
-BetterRTNW loader so it can always restore it.
+game's Main loader bundle in the game folder. It works on a clean game
+install without BetterRTNW, needs no Python installation when built with
+PyInstaller, and keeps a verified backup of the original loader so it can
+always restore it.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-APP_VERSION = "0.10.1"
+APP_VERSION = "1.0.0"
 APP_TITLE = "rotnw-semicolon"
 BUNDLE_FILENAME = "BRTNW_Main.bundle"
 BASE_BACKUP_FILENAME = "base-BRTNW_Main.bundle"
@@ -94,6 +95,10 @@ def load_meta() -> dict:
     meta["patchedBundleSha256"] = str(meta["patchedBundleSha256"]).upper()
     meta["legacyPatchedBundleSha256"] = [str(x).upper() for x in meta.get("legacyPatchedBundleSha256", [])]
     meta["legacyBaseBundleSha256"] = [str(x).upper() for x in meta.get("legacyBaseBundleSha256", [])]
+    stock_hashes = meta.get("stockGameBundleSha256", [])
+    if isinstance(stock_hashes, str):
+        stock_hashes = [stock_hashes]
+    meta["stockGameBundleSha256"] = [str(x).upper() for x in stock_hashes]
     return meta
 
 
@@ -271,9 +276,12 @@ def locate_target(root: Path, meta: dict) -> Path:
             return candidate
     searched = "\n".join(f"  - {candidate}" for candidate in candidates)
     raise AppError(
-        "Could not find the BetterRTNW loader in this game folder.\n"
+        "Could not find the game's Main loader bundle in this game folder.\n"
         f"Checked folder: {root}\nFiles searched:\n{searched}\n"
-        "Make sure BetterRTNW is installed and the game folder is correct."
+        "Update the game to the supported version (2026-12-31) and run it once "
+        "so the file exists, then try again.\n"
+        "If the game is already updated, check that the game folder is correct "
+        "(v6/v7 is detected automatically)."
     )
 
 
@@ -292,16 +300,27 @@ def game_root_for(meta: dict, override: str | None) -> Path:
 # ---------------------------------------------------------------------------
 
 
+def stock_bundle_hashes(meta: dict) -> set[str]:
+    return {str(x).upper() for x in meta.get("stockGameBundleSha256", [])}
+
+
 def base_bundle_hashes(meta: dict) -> set[str]:
     hashes = {str(meta["baseBundleSha256"]).upper()}
     hashes.update(str(x).upper() for x in meta.get("legacyBaseBundleSha256", []))
+    hashes.difference_update(stock_bundle_hashes(meta))
     return hashes
+
+
+def original_bundle_hashes(meta: dict) -> set[str]:
+    return stock_bundle_hashes(meta) | base_bundle_hashes(meta)
 
 
 def classify_digest(digest: str, meta: dict) -> str:
     digest = digest.upper()
     if digest == meta["patchedBundleSha256"]:
         return "patched"
+    if digest in stock_bundle_hashes(meta):
+        return "stock"
     if digest in base_bundle_hashes(meta):
         return "base"
     if digest in meta["legacyPatchedBundleSha256"]:
@@ -310,6 +329,8 @@ def classify_digest(digest: str, meta: dict) -> str:
 
 
 def kind_label(kind: str, meta: dict) -> str:
+    if kind == "stock":
+        return "Original game loader (standalone install, BetterRTNW not required)"
     if kind == "base":
         return "Original BetterRTNW loader (Absorb After Boss not installed)"
     if kind == "patched":
@@ -319,11 +340,23 @@ def kind_label(kind: str, meta: dict) -> str:
     return "Unknown loader (may have been modified by another program)"
 
 
+def backup_kind(path: Path, meta: dict) -> str:
+    try:
+        digest = sha256_file(path)
+    except OSError:
+        return "unknown"
+    if digest in stock_bundle_hashes(meta):
+        return "stock"
+    if digest in base_bundle_hashes(meta):
+        return "base"
+    return "unknown"
+
+
 def verify_backup_file(path: Path, meta: dict) -> bool:
     if not path.is_file():
         return False
     try:
-        return sha256_file(path) in base_bundle_hashes(meta)
+        return sha256_file(path) in original_bundle_hashes(meta)
     except OSError:
         return False
 
@@ -336,7 +369,7 @@ def find_valid_base_backup(meta: dict) -> Path | None:
 
 
 def ensure_base_backup(meta: dict, target: Path, target_digest: str) -> Path:
-    allowed = base_bundle_hashes(meta)
+    allowed = original_bundle_hashes(meta)
     destination = base_backup_file()
     existing = find_valid_base_backup(meta)
     if existing is not None:
@@ -359,7 +392,7 @@ def ensure_base_backup(meta: dict, target: Path, target_digest: str) -> Path:
             raise AppError("Original loader backup verification failed after creation.")
         return destination
     raise AppError(
-        "No valid original BetterRTNW loader backup was found, so it is not safe to upgrade or restore.\n"
+        "No valid original loader backup was found, so it is not safe to upgrade or restore.\n"
         f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}\n"
         "If an older version was installed, use its uninstaller to restore the original loader first, "
         "then install this version again."
@@ -381,9 +414,14 @@ def restore_backup_for(meta: dict, installed_digest: str) -> dict:
         return {"kind": "foreign", "path": path, "sha256": expected,
                 "label": "previous loader backup"}
     backup = find_valid_base_backup(meta)
-    return {"kind": "base", "path": backup,
+    kind = backup_kind(backup, meta) if backup is not None else "unknown"
+    if kind == "stock":
+        label = "original game loader backup"
+    else:
+        label = "original BetterRTNW loader backup"
+    return {"kind": kind, "path": backup,
             "sha256": sha256_file(backup).upper() if backup is not None else None,
-            "label": "original BetterRTNW loader backup"}
+            "label": label}
 
 
 def backup_ready(info: dict) -> bool:
@@ -482,8 +520,8 @@ def cmd_install(
         raise ForeignLoaderError(
             "Installed loader does not match any known version; refusing to overwrite.\n"
             f"SHA-256 found:   {target_digest}\n"
-            f"Known base SHA-256: {meta['baseBundleSha256']}\n"
-            "It may come from another BetterRTNW version or another program.\n"
+            f"Known game bundle SHA-256: {meta['baseBundleSha256']}\n"
+            "It may come from another mod or another program.\n"
             "Run again with --allow-unknown (or confirm in the menu) to back it up and replace it.\n"
             "No files were changed."
         )
@@ -531,7 +569,9 @@ def cmd_install(
     save_state(state)
 
     print("\nInstalled successfully: " + APP_TITLE + f" v{APP_VERSION}")
-    if previous_kind == "legacy":
+    if previous_kind == "stock":
+        print("Installed over the original game loader (no BetterRTNW required).")
+    elif previous_kind == "legacy":
         print("Upgraded from an older version using the existing original loader backup.")
     elif previous_kind == "foreign":
         print("The previous unknown loader was backed up and will be restored by uninstall.")
@@ -548,7 +588,7 @@ def cmd_install(
     print("     If that Boss Preset has an Absorb Plan, its transfer plan is used")
     print("     on the current Sky scheme (no scheme switching). Otherwise the current scheme's plan is used")
     print("     and attack mode 6/6a is not changed.")
-    print("  3. Check BRTNW_loader.log and search for BOSS_PRESETS_ABSORB.")
+    print("  3. Check rotnw-semicolon.log and search for BOSS_PRESETS_ABSORB.")
     return 0
 
 
@@ -562,6 +602,9 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
     print(f"Loader file: {target}")
     print(f"Status: {kind_label(kind, meta)}")
 
+    if kind == "stock":
+        print("\nThe original game loader is already installed; nothing to restore.")
+        return 0
     if kind == "base":
         print("\nLoader is already the original BetterRTNW loader; nothing to restore.")
         return 0
@@ -580,7 +623,7 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
                 "State is missing the recorded backup for the previous loader; refusing to restore."
             )
         raise AppError(
-            "No valid original BetterRTNW loader backup was found, so it is not safe to restore.\n"
+            "No valid original loader backup was found, so it is not safe to restore.\n"
             f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}"
         )
     if not backup.is_file():
@@ -591,7 +634,7 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
                 f"Expected SHA-256: {expected_digest}"
             )
         raise AppError(
-            "No valid original BetterRTNW loader backup was found, so it is not safe to restore.\n"
+            "No valid original loader backup was found, so it is not safe to restore.\n"
             f"Locations searched:\n  - {base_backup_file()}\n  - {legacy_base_backup_file()}"
         )
     backup_data = backup.read_bytes()
@@ -618,6 +661,8 @@ def cmd_uninstall(meta: dict, root_override: str | None, allow_running: bool = F
 
     if restore["kind"] == "foreign":
         print("\nRestored the previous loader from backup successfully.")
+    elif restore["kind"] == "stock":
+        print("\nRestored the original game loader successfully.")
     else:
         print("\nRestored the original BetterRTNW loader successfully.")
     print(f"Loader file: {target}")
@@ -1360,11 +1405,11 @@ def interactive_menu(meta: dict, root_override: str | None, allow_running: bool 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rotnw-semicolon",
-        description="Standalone installer for the BetterRTNW Absorb After Boss Preset bridge.",
+        description="Standalone loader and installer for rotnw-semicolon.",
     )
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--install", action="store_true", help="install or update the bridge")
-    actions.add_argument("--uninstall", action="store_true", help="restore the original BetterRTNW loader")
+    actions.add_argument("--uninstall", action="store_true", help="restore the original game loader")
     actions.add_argument("--verify", "--status", dest="verify", action="store_true", help="show status and verify files")
     actions.add_argument("--update", action="store_true", help="check GitHub for updates and install if available")
     actions.add_argument("--check-update", action="store_true", help="check GitHub for updates without installing")

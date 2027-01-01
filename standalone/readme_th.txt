@@ -1,11 +1,23 @@
 rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 
-ไฟล์นี้คือโปรแกรมติดตั้ง/ถอนแบบ standalone ไม่ต้องมี Python ในเครื่อง
+ไฟล์นี้คือโปรแกรม loader/installer แบบ standalone ของ rotnw-semicolon
+รวมฟีเจอร์ของ BetterRTNW ไว้ครบทั้งชุดในตัว ไม่ต้องติดตั้ง BetterRTNW ก่อน
+และไม่ต้องมี Python ในเครื่อง
 เปิดใช้งานโดยดับเบิลคลิก rotnw-semicolon.cmd (หรือ rotnw-semicolon.exe)
 
 --------------------------------------------------------------------
 ความสามารถ
 --------------------------------------------------------------------
+- รวมฟีเจอร์ของ BetterRTNW ทั้งหมด (21 ฟีเจอร์): Boss Presets, Apocalypse Auto,
+  Recycle & Dismantle Filters, Compact Channel UI, Short Guarantee Text,
+  Endless Tower 1F Button, Compact Legend Cup Button, Raid Frame Improvement,
+  Suppress Raid Popup in Combat, Claims Event Widget, Full-Map Chest Markers,
+  Guild League Battle Export, Giant Fly Wing Button, Char Sim Export, Combat Log,
+  Extended Options, Weight Breakdown, Nameplate Filter, Banquet Frame Switch,
+  HUD Chat Channels, Tweaks และฟีเจอร์เสริมของ rotnw-semicolon (Absorb หลัง Apply,
+  Absorb Plan/Templates, Hotkey Presets, Rune Engine Preset, Auto switch,
+  Auto Target Select, Guild Gate, Own Guild Check)
+- เปิด/ปิดทุกฟีเจอร์ได้ที่ Settings > Semicolon ในเกม
 - หลังกด Apply ในหน้า Boss Presets สำเร็จ ระบบจะรัน Apocalypse Auto
   เพื่อโอน traits ให้อัตโนมัติแบบเงียบ ๆ อยู่เบื้องหลัง
 - ตั้งค่า Absorb Plan ต่อ Boss Preset ได้ในหน้าต่าง Presets ด้านบน
@@ -26,7 +38,7 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - ถ้า Apocalypse Auto กำลังทำงานอยู่ ระบบจะข้ามเพื่อไม่ให้ชนกัน
 - ระหว่างที่ระบบเบื้องหลังกำลังโอนอยู่ หากกด Apply ซ้ำจะถูกข้ามก่อน
   (รอจนกว่าจะเสร็จแล้วค่อยกด Apply ใหม่)
-- ฟีเจอร์ Auto Target Select (v0.5.0+): เปิด/ปิดได้ใน BetterRTNW Settings >
+- ฟีเจอร์ Auto Target Select (v0.5.0+): เปิด/ปิดได้ใน Semicolon Settings >
   Features > Tools ระบบจะเลือกรายการเป้าหมายแรกในรายการเป้าหมายของเกมให้
   อัตโนมัติเมื่อยังไม่มีเป้าหมายปัจจุบันที่ยังอยู่ในรายการ โดยคงเป้าหมายที่
   ผู้เล่นเลือกเองไว้ถ้ายังอยู่ในรายการ และรีเฟรชรายการเบื้องหลังทุก 1 วินาที
@@ -43,7 +55,7 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
     ระบบจะยึดเป้าหมายนั้นไว้จนกว่าจะหลุดจากรายการ
 - ฟีเจอร์ Own Guild Check (v0.8.3): ตรวจชื่อกิลของตัวละครตัวเองจากในเกม
   ระบบจะเขียน `OWN_GUILD name=<ชื่อกิล> role=<ชื่อตัวละคร> playerId=<id> guildId=<guildUUId>`
-  ลง `BRTNW_loader.log` เมื่อโหลดครั้งแรกและเมื่อเปลี่ยน (ไม่มีกิลแสดง `name=<none>`)
+  ลง `rotnw-semicolon.log` เมื่อโหลดครั้งแรกและเมื่อเปลี่ยน (ไม่มีกิลแสดง `name=<none>`)
   ค้นหาคำว่า `OWN_GUILD` ใน log ได้เลย
 - ฟีเจอร์ Guild Gate (v0.8.4): ฟีเจอร์ที่ rotnw-semicolon เพิ่ม/แก้ทั้งหมด
   (Boss Presets + Absorb Plan + โอน trait อัตโนมัติ, Dismantle Filters,
@@ -59,6 +71,9 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
   ตอนยืนยันผล move, final audit หลังจบทุกช่อง (log `verify slot=...`, `verify=ok` หรือ
   `verify=mismatch` และลองซ้ำ 1 รอบถ้ามี move ค้าง), เรียง Weapon (5) กับ Off-Hand (6/6a)
   ให้อาวุธสีคุณภาพสูงกว่า (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ทำก่อน
+- v1.0.0: เปลี่ยนเป็น loader ของ rotnw-semicolon เอง ไม่ต้องพึ่ง BetterRTNW,
+  รวมฟีเจอร์ BetterRTNW ครบ 21 ฟีเจอร์, ติดตั้งบนเกมสดได้ทันที (สำรอง/คืน loader ต้นฉบับเกม),
+  Settings tab ชื่อ Semicolon, log ไฟล์ `rotnw-semicolon.log`
 - v0.9.1: รองรับ BetterRTNW v0.1.7 (`BRTNW_Main` base hash `BDB28B7C...`) โดย patch ทับ loader รุ่นใหม่
   และหา proto index ของ Boss Presets / Dismantle Filters ตาม marker อัตโนมัติ (39/41 แทน 40/42);
   ยังรองรับ base เดิม `BB6573D4...` และ loader ที่แพตช์รุ่นก่อนหน้าในการอัปเกรด/ถอนการติดตั้ง
@@ -116,7 +131,7 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 โปรแกรมจะเก็บข้อมูล/sำรองไว้ที่:
   %LOCALAPPDATA%\BRTNW-Absorb-After-Boss\
 
-ไฟล์ loader ที่ถูกแก้เป็นของ BetterRTNW:
+ไฟล์ loader ของเกมที่ถูกแทนที่:
   Ragnarok The New World\v6\roworld\game_Data\PersistentData\Remote\d6\
   e1889e3acd4a418f30206474ca439a19_9efc025d858f570ac6210b747e4811d6.bundle
 (หรือ v7 ตามที่พบในเครื่อง)
@@ -124,7 +139,8 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 ก่อนเขียนไฟล์จะตรวจ SHA-256 ของ loader เดิมและไฟล์ที่ฝังในโปรแกรมเสมอ
 ถ้าไม่ตรงจะไม่เขียนทับ และจะเก็บ loader เดิมไว้ที่:
   base-BRTNW_Main.bundle
-เพื่อให้เมนู 3 คืนค่าได้ตลอด
+ไม่ว่าจะเป็น loader ต้นฉบับของเกม (ติดตั้งบนเกมสด) หรือ loader ของ BetterRTNW
+ถ้ามีอยู่ก่อนติดตั้ง เพื่อให้เมนู 3 คืนค่าได้ตลอด
 
 ถ้าเคยติดตั้งรุ่นเก่า (v1 หรือรุ่นก่อนหน้า) และมีไฟล์สำรองเดิมอยู่ที่
   %LOCALAPPDATA%\BetterRTNW\absorb-after-boss-preset\base-BRTNW_Main.bundle
@@ -157,8 +173,8 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 --------------------------------------------------------------------
 ตรวจสอบการทำงาน / แก้ปัญหา
 --------------------------------------------------------------------
-ดู log ของ BetterRTNW ที่:
-  %USERPROFILE%\AppData\LocalLow\roworldsea_aos\GRAVITY\BRTNW_loader.log
+ดู log ของ rotnw-semicolon ที่:
+  %USERPROFILE%\AppData\LocalLow\roworldsea_aos\GRAVITY\rotnw-semicolon.log
 ค้นหาคำว่า BOSS_PRESETS_ABSORB จะเห็นข้อความเช่น
   BOSS_PRESETS_ABSORB start scheme=100 configured=1
   BOSS_PRESETS_ABSORB done scheme=100 moves=...
@@ -168,17 +184,18 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 
 ถ้าไม่เห็น start หลังกด Apply:
 - ตรวจว่า Apply สำเร็จ (ถ้า Apply ล้มเหลวจะไม่เริ่มโอน)
-- ตรวจว่าเปิด feature apocalypse_auto_transfer ไว้ใน BetterRTNW
+- ตรวจว่าเปิดฟีเจอร์ apocalypse_auto_transfer ไว้ใน Settings > Semicolon
 - ตรวจว่าไม่ได้เปิด Apocalypse Auto ค้างอยู่
 - ถ้าไม่ได้ตั้ง Absorb Plan ของ Boss Preset ไว้ ตรวจว่ามีแผนของ scheme ปัจจุบันบันทึกไว้ใน Apocalypse Auto
 - ถ้าตั้ง Absorb Plan ไว้ ตรวจว่าในแผนมี trait อย่างน้อยหนึ่งช่อง (ถ้าไม่มีจะ fallback ไปใช้แผน Apocalypse Auto ของ scheme ปัจจุบัน)
 
-ถ้าเกมแจ้งเตือนไฟล์ loader ไม่ถูกต้อง หรืออัปเดต BetterRTNW แล้วใช้ไม่ได้:
-- BetterRTNW รุ่นใหม่อาจเขียน loader ทับ ให้ติดตั้ง bridge รุ่นที่สร้างให้ตรงกับ loader นั้นอีกครั้ง
+ถ้าเกมแจ้งเตือนไฟล์ loader ไม่ถูกต้อง หรือเกมอัปเดตแล้วใช้ไม่ได้:
+- เกมอัปเดตอาจเขียน loader ทับ ให้รัน rotnw-semicolon.exe เลือกเมนู 1 อีกครั้ง
+  (ต้องมีรุ่นที่รองรับแพตช์เกมนั้น)
 - ระหว่างนี้เมนู 3 จะไม่ยอมเขียนทับ loader ที่ไม่รู้จัก เพื่อความปลอดภัย
 
 ถ้าโปรแกรมแจ้ง `Installed loader does not match any known version`:
-- แปลว่า loader ที่ติดตั้งอยู่ไม่ตรงกับ base เดิมหรือรุ่นเก่าที่รู้จัก (อาจมาจาก BetterRTNW รุ่นใหม่)
+- แปลว่า loader ที่ติดตั้งอยู่ไม่ตรงกับ loader ต้นฉบับเกมหรือรุ่นเก่าที่รู้จัก (อาจมาจากโปรแกรมอื่นหรือเกมเวอร์ชันใหม่)
 - ในเมนูให้ตอบ `y` เพื่อสำรอง loader เดิมไว้แล้วติดตั้งทับ หรือใช้ CLI `--install --allow-unknown`
 - ไฟล์สำรองจะอยู่ที่ `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\foreign-BRTNW_Main-<SHA256>.bundle`
   และเมนู 3 (Uninstall) จะคืน loader ตัวนี้ให้เหมือนเดิม
@@ -193,4 +210,4 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 - โปรแกรมเชื่อมต่ออินเทอร์เน็ตเฉพาะการตรวจสอบ/ดาวน์โหลดอัปเดตจาก GitHub (https://github.com/qwertyton/rotnw-semicolon) และไม่ส่งข้อมูลผู้ใช้ขึ้นเซิร์ฟเวอร์
 - ไฟล์อัปเดตต้องผ่านการตรวจ SHA-256 จาก manifest/digest ของ Release ก่อนเขียนทับโปรแกรมเสมอ
 - ไม่แก้ไฟล์อื่นนอกจาก loader bundle เป้าหมาย และไฟล์สำรอง/state ของตัวเอง
-- เมนู 3 จะคืน BetterRTNW loader เดิม ไม่ได้ลบ BetterRTNW ออก
+- เมนู 3 จะคืน loader เดิมที่สำรองไว้ (loader ต้นฉบับของเกม หรือ loader ของ BetterRTNW ถ้ามีอยู่ก่อนติดตั้ง) ไม่ได้ลบเกมหรือโปรแกรมอื่นออก

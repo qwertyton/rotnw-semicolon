@@ -1,0 +1,4 @@
+UnityPy==1.10.18
+lz4>=4.3
+lupa>=2.0
+pyinstaller>=6.0

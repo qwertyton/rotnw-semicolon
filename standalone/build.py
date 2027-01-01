@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -85,9 +86,9 @@ def main() -> int:
     if not exe_path.is_file():
         raise RuntimeError(f"PyInstaller did not create {exe_path}")
 
-    output = Path("D:/") / "rotnw-semicolon"
+    output = Path(os.environ.get("ROTNW_OUTPUT_DIR", "D:/rotnw-semicolon"))
     if output.exists():
-        if output.name == "rotnw-semicolon" and output.parent == Path("D:/"):
+        if output.name == "rotnw-semicolon":
             # The folder may be the caller's working directory on Windows, so
             # empty it instead of removing the directory itself.
             for child in output.iterdir():

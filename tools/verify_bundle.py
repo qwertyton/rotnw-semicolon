@@ -1,133 +1,108 @@
+"""Verify the standalone loader bundle built from the stock game bundle."""
+
+from __future__ import annotations
+
 import hashlib
 import json
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from odin_bundle import read_bundle
-from UnityPy.streams import EndianBinaryReader
-from UnityPy.files.SerializedFile import SerializedFile
-from lupa import lua54
-import luac54dump
 
-ROOT = Path(__file__).resolve().parents[1]
+from odin_bundle import read_bundle  # noqa: E402
+from UnityPy.streams import EndianBinaryReader  # noqa: E402
+from UnityPy.files.SerializedFile import SerializedFile  # noqa: E402
+import luac54dump  # noqa: E402
+from build_loader import FEATURE_MARKERS, FEATURE_VERSION, ROOT  # noqa: E402
+
+STOCK_PATH = ROOT / "assets" / "stock-main-d6.bundle"
 OUT_PATH = ROOT / "dist" / "BRTNW_Main.bundle"
-WRAPPER = ROOT / "build" / "wrapper.luac"
-META = json.loads((ROOT / "dist" / "patch.json").read_text(encoding="utf-8"))
+META_PATH = ROOT / "dist" / "patch.json"
+BUILD_CHUNK = ROOT / "build" / "loader.luac"
 
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest().upper()
 
 
-def find_base_bundle() -> Path:
-    local = Path(os.environ.get("LOCALAPPDATA", r"C:\Users\thana\AppData\Local"))
-    expected = META["baseBundleSha256"].upper()
-    candidates = [
-        local / "BRTNW-Absorb-After-Boss" / "base-BRTNW_Main.bundle",
-        local / "BRTNW-Absorb-After-Boss" / f"foreign-BRTNW_Main-{expected}.bundle",
-        local / "BetterRTNW" / "absorb-after-boss-preset" / "base-BRTNW_Main.bundle",
-    ]
-    for candidate in candidates:
-        if candidate.is_file() and sha(candidate.read_bytes()) == expected:
-            return candidate
-    raise RuntimeError(f"missing base bundle matching {expected} in {candidates}")
-
-
-BASE_BACKUP = find_base_bundle()
-
-
-b0 = read_bundle(BASE_BACKUP)
-b1 = read_bundle(OUT_PATH)
-print("prefix same", b0.prefix == b1.prefix, "node", b1.nodes)
-
-
-def scripts(data):
+def scripts(data: bytes) -> tuple[SerializedFile, dict[str, bytes]]:
     sf = SerializedFile(EndianBinaryReader(data))
     out = {}
     for _, obj in sf.objects.items():
-        if obj.type.name == "TextAsset":
-            raw = obj.get_raw_data()
-            nl = int.from_bytes(raw[:4], "little")
-            p = 4 + nl
-            sl = int.from_bytes(raw[p : p + 4], "little")
-            out[raw[4:p].decode()] = raw[p + 4 : p + 4 + sl]
+        if obj.type.name != "TextAsset":
+            continue
+        raw = bytes(obj.get_raw_data())
+        name_len = int.from_bytes(raw[:4], "little")
+        name = raw[4 : 4 + name_len].decode()
+        pos = 4 + name_len
+        script_len = int.from_bytes(raw[pos : pos + 4], "little")
+        out[name] = raw[pos + 4 : pos + 4 + script_len]
     return sf, out
 
 
-sf0, s0 = scripts(b0.data)
-sf1, s1 = scripts(b1.data)
-print("object counts", len(sf0.objects), len(sf1.objects), "textassets", len(s0), len(s1))
-diff = [k for k in s0 if s0[k] != s1.get(k)]
-print("changed TextAssets", diff)
-print("new size", len(s1["Main.lua"]), "base size", len(s0["Main.lua"]))
-assert diff == ["Main.lua"]
-assert sha(OUT_PATH.read_bytes()) == META["patchedBundleSha256"]
-assert sha(OUT_PATH.read_bytes()) == sha(OUT_PATH.read_bytes()).upper()
+def main() -> int:
+    meta = json.loads(META_PATH.read_text(encoding="utf-8"))
+    assert meta["featureVersion"] == FEATURE_VERSION
+    stock_meta = meta["stockGameBundleSha256"]
+    stock_hash = stock_meta[0] if isinstance(stock_meta, list) else stock_meta
+    assert sha(STOCK_PATH.read_bytes()) == str(stock_hash).upper()
+    assert STOCK_PATH.stat().st_size == meta["stockGameBundleSize"]
+    assert sha(OUT_PATH.read_bytes()) == meta["patchedBundleSha256"]
+    assert OUT_PATH.stat().st_size == meta["patchedBundleSize"]
 
-L = lua54.LuaRuntime(encoding=None)
-setter = L.eval("function(s) _c=s end")
-for label, blob in [("base outer", s0["Main.lua"]), ("patched outer", s1["Main.lua"])]:
-    setter(blob)
-    print(label, L.execute("local f,e=load(_c,'@x','b'); if not f then error(e) end; return debug.getinfo(f,'S').what"))
+    b0 = read_bundle(STOCK_PATH)
+    b1 = read_bundle(OUT_PATH)
+    assert b0.prefix == b1.prefix, "bundle prefix changed"
+    assert len(b0.nodes) == len(b1.nodes) == 1
+    sf0, s0 = scripts(b0.data)
+    sf1, s1 = scripts(b1.data)
+    print("text assets", len(s0), "->", len(s1))
+    assert set(s0) == set(s1), f"text asset set changed: {set(s0) ^ set(s1)}"
+    diff = [name for name in s0 if s0[name] != s1[name]]
+    print("changed text assets:", diff)
+    assert diff == ["Main.lua"], f"unexpected changed text assets: {diff}"
+    assert len(sf0.objects) == len(sf1.objects)
 
-patched = s1["Main.lua"]
-wrapper = WRAPPER.read_bytes()
-source_path = ROOT / "src" / "boss_presets.lua"
-apocalypse_path = ROOT / "src" / "apocalypse_auto.lua"
-dismantle_path = ROOT / "src" / "dismantle_filters.lua"
-assert META["featureVersion"] == "0.10.1"
-assert sha(wrapper) == META["wrapperSha256"]
-assert len(wrapper) == META["wrapperSize"]
-assert sha(patched) == META["patchedOuterSha256"]
-assert sha(source_path.read_bytes()) == META["bossPresetsSourceSha256"]
-assert sha(apocalypse_path.read_bytes()) == META["apocalypseAutoSourceSha256"]
-assert sha(dismantle_path.read_bytes()) == META["dismantleFiltersSourceSha256"]
-print("wrapper present in outer", wrapper in patched, "wrapper is valid")
-setter(wrapper)
-print("wrapper load", L.execute("local f,e=load(_c,'@w','b'); if not f then error(e) end; return debug.getinfo(f,'S').what"))
-for term in [b"apocalypse_auto_transfer", b"boss_presets", b"BRTNW/Loader.lua", b"SkyStarHelper", b"ReqSkyStarAffix"]:
-    print(term, patched.count(term))
-assert wrapper in patched
-assert b"BOSS_PRESETS_ABSORB" in patched
+    stock_main = s0["Main.lua"]
+    patched_main = s1["Main.lua"]
+    assert sha(stock_main) == meta["originalMainSha256"]
+    assert len(stock_main) == meta["originalMainSize"]
+    assert sha(patched_main) == meta["loaderChunkSha256"]
+    assert len(patched_main) == meta["loaderChunkSize"]
+    if BUILD_CHUNK.is_file():
+        assert BUILD_CHUNK.read_bytes() == patched_main
+    luac54dump.parse(patched_main)
+    assert stock_main in patched_main, "original Main bytecode is not embedded in the loader"
+    assert b"__SEMICOLON_HOOK_LOADER__" in patched_main
+    for feature_id, marker in FEATURE_MARKERS.items():
+        assert marker in patched_main, f"missing feature marker: {feature_id}"
+    assert b"BetterRTNW_loader" not in patched_main
+    assert b"BRTNW_loader.log" not in patched_main
 
-before_outer = s0["Main.lua"]
-before_chunk = luac54dump.parse(before_outer)
-after_chunk = luac54dump.parse(patched)
-assert len(before_chunk.main.protos) == len(after_chunk.main.protos)
-replaced = int(META["bossPresetsProtoIndex"])
-replaced_apocalypse = int(META["apocalypseAutoProtoIndex"])
-replaced_dismantle = int(META["dismantleFiltersProtoIndex"])
-for index in range(len(before_chunk.main.protos)):
-    if index in (replaced, replaced_apocalypse, replaced_dismantle):
-        continue
-    bs, be = before_chunk.main.proto_ranges[index]
-    as_, ae = after_chunk.main.proto_ranges[index]
-    assert before_outer[bs:be] == patched[as_:ae], f"top-level proto {index} unexpectedly changed"
+    source_hashes = meta.get("featureSourceSha256") or {}
+    for relative, expected in source_hashes.items():
+        path = ROOT / relative
+        assert path.is_file(), f"source file missing: {relative}"
+        assert sha(path.read_bytes()) == expected, f"source hash changed: {relative}"
+    feature_files = sorted((ROOT / "src" / "features").glob("*.lua"))
+    expected_files = [
+        "src/apocalypse_auto.lua",
+        "src/boss_presets.lua",
+        "src/dismantle_filters.lua",
+        *[p.relative_to(ROOT).as_posix() for p in feature_files],
+    ]
+    assert sorted(source_hashes) == sorted(expected_files), "feature source list changed"
 
-as_, ae = after_chunk.main.proto_ranges[replaced]
-assert ae - as_ == int(META["bossPresetsProtoSize"])
-assert sha(patched[as_:ae]) == META["bossPresetsProtoSha256"]
-replacement_strings = [value for value in after_chunk.main.protos[replaced].strings() if value]
-for required in (b"Absorb Plan", b"Configure", b"AbsorbDraft", b"BRTNW_BossPresets_", b"SetAbsorb", b"Absorb"):
-    assert any(required in value for value in replacement_strings), required
-print("Boss Presets proto", replaced, "validated")
+    for copy_path, source_path in (
+        (ROOT / "standalone" / "data" / "BRTNW_Main.bundle", OUT_PATH),
+        (ROOT / "standalone" / "data" / "patch.json", META_PATH),
+    ):
+        assert copy_path.is_file(), f"missing standalone data copy: {copy_path}"
+        assert copy_path.read_bytes() == source_path.read_bytes(), f"stale copy: {copy_path}"
 
-as_, ae = after_chunk.main.proto_ranges[replaced_apocalypse]
-assert ae - as_ == int(META["apocalypseAutoProtoSize"])
-assert sha(patched[as_:ae]) == META["apocalypseAutoProtoSha256"]
-apocalypse_strings = [value for value in after_chunk.main.protos[replaced_apocalypse].strings() if value]
-for required in (b"BRTNW_ApocalypseAuto_",):
-    assert any(required in value for value in apocalypse_strings), required
-print("Apocalypse Auto proto", replaced_apocalypse, "validated")
+    print("VERIFY BUNDLE PASSED")
+    return 0
 
-as_, ae = after_chunk.main.proto_ranges[replaced_dismantle]
-assert ae - as_ == int(META["dismantleFiltersProtoSize"])
-assert sha(patched[as_:ae]) == META["dismantleFiltersProtoSha256"]
-dismantle_strings = [value for value in after_chunk.main.protos[replaced_dismantle].strings() if value]
-for required in (b"BRTNW_DismantleFilters_", b"StarcoreKept"):
-    assert any(required in value for value in dismantle_strings), required
-assert not any(b"Top 2" in value or b"TopKeep" in value for value in dismantle_strings)
-print("Dismantle Filters proto", replaced_dismantle, "validated; other top-level protos unchanged")
-print("VERIFY BUNDLE PASSED")
+
+if __name__ == "__main__":
+    raise SystemExit(main())

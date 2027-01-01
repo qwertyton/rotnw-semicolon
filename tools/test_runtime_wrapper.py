@@ -16,12 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import luac54dump  # noqa: E402
+from compile_lua544 import compile_lua  # noqa: E402
 
-PY310 = Path(os.environ.get(
-    "RTNW_LUA544_PYTHON",
-    r"D:\BetterRTNW-win-x64\tools\py310\python\python.exe",
-))
-HELPER = Path(__file__).resolve().with_name("compile_lua544.py")
 OUT = ROOT / "build" / "runtime-test"
 
 
@@ -29,13 +25,7 @@ def compile_to_game(source: bytes, name: str) -> bytes:
     source_path = OUT / (name + ".lua")
     stock_path = OUT / (name + ".stock.luac")
     source_path.write_bytes(source)
-    result = subprocess.run(
-        [str(PY310), str(HELPER), str(source_path), str(stock_path)],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(result.stdout + result.stderr)
+    compile_lua(source_path, stock_path)
     return luac54dump.stock_to_game_bytecode(stock_path.read_bytes())
 
 

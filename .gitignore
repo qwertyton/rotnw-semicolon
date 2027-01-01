@@ -4,3 +4,4 @@ build/
 standalone/build/
 standalone/data/
 .venv/
+.build-python/

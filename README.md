@@ -1,6 +1,17 @@
-# rotnw-semicolon (v0.10.1)
+# rotnw-semicolon (v1.0.0)
 
-เพิ่มความสามารถให้ BetterRTNW:
+โปรแกรม mod loader + installer แบบ standalone ของ **rotnw-semicolon** (ไม่ต้องติดตั้ง BetterRTNW ก่อน):
+
+- รวมฟีเจอร์ของ BetterRTNW ไว้ครบทั้ง 21 ฟีเจอร์ (Boss Presets, Apocalypse Auto, Recycle & Dismantle Filters,
+  Compact Channel UI, Short Guarantee Text, Endless Tower 1F Button, Compact Legend Cup Button,
+  Raid Frame Improvement, Suppress Raid Popup in Combat, Claims Event Widget, Full-Map Chest Markers,
+  Guild League Battle Export, Giant Fly Wing Button, Char Sim Export, Combat Log, Extended Options,
+  Weight Breakdown, Nameplate Filter, Banquet Frame Switch, HUD Chat Channels, Tweaks)
+- เปิด/ปิดทุกฟีเจอร์ได้ที่ **Settings > Semicolon** ในเกม (log อยู่ที่ `rotnw-semicolon.log`)
+- ติดตั้งบนเกมสดได้ทันที สำรอง/คืน loader ต้นฉบับของเกมได้ และยังอัปเกรดจาก loader เดิมของ rotnw-semicolon/BetterRTNW ได้
+- build จาก repo นี้ได้เองด้วย `build.cmd` (vendored Lua 5.4.4 + portable Python bootstrap)
+
+ฟีเจอร์เสริมของ rotnw-semicolon:
 
 > เมื่อกด **Apply** ใน **Boss Presets** สำเร็จ ระบบจะรัน **Apocalypse Auto**
 > โอน traits ให้อัตโนมัติแบบเงียบ ๆ อยู่เบื้องหลัง โดยไม่ต้องเปิดหน้า
@@ -53,7 +64,7 @@
   และถ้าเป้าเปลี่ยนระหว่าง Absorb จะทำรอบปัจจุบันให้จบก่อนแล้วค่อยสลับไปเป้าใหม่
 - ใช้ได้เฉพาะเมื่อฟีเจอร์ `boss_presets` เปิดอยู่ (รวมถึงผ่าน Guild Gate) และไม่ทำงานชนกับ
   Apocalypse Auto หรือช่วงที่ `BattleStarted()` บล็อกอยู่
-- ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `BOSS_PRESETS_AUTO`
+- ดู log ได้ที่ `rotnw-semicolon.log` โดยค้นคำว่า `BOSS_PRESETS_AUTO`
   (`hook ready`, `hit`, `queued`, `applied`, `failed`, `skip`, `drop`, `probe`)
 
 ## Absorb Templates (v0.9.8+)
@@ -78,7 +89,7 @@
 - กด hotkey → Apply ตามลำดับ **Cards → Special Skills → Absorb** บน Sky scheme ปัจจุบัน
 - ถ้าการ์ด/skill ที่เลือกไว้ไม่มีแล้ว จะคงของเดิมในช่องนั้น
 - ตรวจ Guild Gate / feature enabled / รอ Apply หรือ Absorb เดิม / BattleStarted และข้ามขณะเปิด popup/แชท
-- ดู log ได้ที่ `HOTKEY_PRESETS` ใน `BRTNW_loader.log`
+- ดู log ได้ที่ `HOTKEY_PRESETS` ใน `rotnw-semicolon.log`
 
 ## Boss Presets Special Skills (v0.8.6+)
 
@@ -97,10 +108,10 @@
 
 - ระหว่างเกมรัน bridge จะอ่าน `RoleInfoModel.playerData.guildData.guildName`
   (พร้อมชื่อตัวละคร `playerData.name`, `playerId`, `guildUUId`) ทุก 2 วินาที
-- จะเขียนบรรทัดนี้ลง `BRTNW_loader.log` เมื่อโหลดครั้งแรกและเมื่อค่าเปลี่ยน:
+- จะเขียนบรรทัดนี้ลง `rotnw-semicolon.log` เมื่อโหลดครั้งแรกและเมื่อค่าเปลี่ยน:
   `OWN_GUILD name=<ชื่อกิล> role=<ชื่อตัวละคร> playerId=<id> guildId=<guildUUId>`
 - ถ้าไม่มีกิลจะแสดง `name=<none>`; ถ้าออก/สลับตัวละครจะ log ค่าใหม่เมื่อพร้อม
-- ดูได้ด้วยการค้นหา `OWN_GUILD` ใน `BRTNW_loader.log`
+- ดูได้ด้วยการค้นหา `OWN_GUILD` ใน `rotnw-semicolon.log`
 - มี API ให้ฟีเจอร์อื่นเรียกใช้: `BRTNW.OwnGuildName()` (คืนชื่อกิล หรือ `nil` ถ้าไม่มีกิล)
 
 ## Guild Gate (v0.8.4+)
@@ -111,7 +122,7 @@
 - ตรวจจาก `RoleInfoModel.playerData.guildData.guildName` แบบตัดช่องว่างหัวท้ายและตรงตัวพิมพ์เล็ก/ใหญ่ (`HorizOn` เท่านั้น)
 - ข้อยกเว้น: `playerId = 60016915` ใช้ได้เสมอแม้อยู่กิลอื่นหรือไม่มีกิลเลย (ไม่ต้องเช็คกิล) — ถ้าสลับไปตัวละครอื่นที่ไม่ใช่ `HorizOn` และไม่ใช่ `60016915` จะถูกบล็อกทันที
 - ค่าเริ่มต้นคือยังไม่ผ่าน (ซ่อนไว้ก่อน) จนกว่าจะยืนยันชื่อกิลได้; ไม่มีกิล/อ่านไม่ได้/ชื่ออื่นที่ไม่ใช่ข้อยกเว้น = ไม่ผ่าน
-- เมื่อไม่ผ่าน: ปิดฟีเจอร์ `boss_presets`, `dismantle_filters`, `auto_target_select` ชั่วคราว (ไม่เขียนทับค่าตั้งเดิมของผู้ใช้), ซ่อนปุ่ม/panel ทั้งหมด, ซ่อนรายการใน BetterRTNW Settings และกัน `BRTNW.SetEnabled` ไม่ให้เปิดกลับ
+- เมื่อไม่ผ่าน: ปิดฟีเจอร์ `boss_presets`, `dismantle_filters`, `auto_target_select` ชั่วคราว (ไม่เขียนทับค่าตั้งเดิมของผู้ใช้), ซ่อนปุ่ม/panel ทั้งหมด, ซ่อนรายการใน Semicolon Settings และกัน `BRTNW.SetEnabled` ไม่ให้เปิดกลับ
 - Absorb-after-Boss จะไม่เริ่มทำงานถ้าไม่ผ่าน และหยุดทันทีถ้ากิลเปลี่ยนระหว่างทำงาน
 - เช็กซ้ำทุก 2 วินาทีตาม Own Guild Check; เปลี่ยนตัวละคร/ออกหรือเข้ากิลแล้วอัปเดตอัตโนมัติ
 - ดูสถานะได้จาก log คำว่า `GUILD_GATE allowed=0|1 guild=<ชื่อกิล> playerId=<id>` (ไม่มีข้อความแจ้งในเกม)
@@ -126,7 +137,7 @@
 
 ## Auto Target Select + Priority Target List (v0.5.0+, UI v0.6.0)
 
-เพิ่มฟีเจอร์ **Auto Target Select** เปิด/ปิดได้ใน BetterRTNW Settings > Features > Tools:
+เพิ่มฟีเจอร์ **Auto Target Select** เปิด/ปิดได้ใน Semicolon Settings > Features > Tools:
 
 - เฝ้าดูรายการเป้าหมายในเกม (`MainGame/UI/Module/GuildGVG/View/TargetListView`)
   และเลือกเป้าหมายอัตโนมัติ
@@ -151,7 +162,7 @@
   + event `k_HeroSelectTarget` + `OperateModel:SetCurLockTarget`) และรองรับรุ่นเก่าที่ใช้
   `ObjectManager.m_Hero.m_XHSkillComponent:SetSkillTargetID`
 - ข้ามเมื่อเกมอยู่ในเงื่อนไขเดียวกับปุ่มเลือกในรายการ (team follow / dungeon automation)
-- ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `TARGET_AUTO_SELECT`
+- ดู log ได้ที่ `rotnw-semicolon.log` โดยค้นคำว่า `TARGET_AUTO_SELECT`
   (มี `priority add/remove/move`, `manual hold`, `selected ... order=...`)
 
 ## สิ่งที่ต้องรู้ก่อนใช้
@@ -187,7 +198,7 @@
   (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ให้ทำก่อน เพื่อให้อาวุธสีแดงได้ trait ที่ดีที่สุดก่อน
   ถ้าไม่มีสีแดงจะไล่ตามสีถัดไป และถ้าสีเท่ากันจะคงลำดับเดิมของเกม
   (ดู log `BOSS_PRESETS_ABSORB weapon priority order=... quality5=... quality6=...`)
-- ต้องเปิดฟีเจอร์ **`apocalypse_auto_transfer`** ไว้ใน BetterRTNW
+- ต้องเปิดฟีเจอร์ **`apocalypse_auto_transfer`** ไว้ใน Settings > Semicolon
 - ไม่มีการถามยืนยันทีละรายการ และไม่เปลี่ยนโหมดโจมตี `6` / `6a`
   (ใช้โหมดปัจจุบันเท่านั้น ไม่เรียก `ReqUseAtkSkyStar`)
 - เริ่มทำงานประมาณ 800 ms หลัง `BossPresets.Apply` สำเร็จ (เผื่อเวลาให้ Special Skills swap และโมเดลเกมนิ่งก่อน โดยเฉพาะ Armor slot 4)
@@ -198,7 +209,7 @@
 - หลังจบทุกช่องจะรอ 400 ms แล้วตรวจซ้ำ (`final audit`) ว่าไม่มี move ค้างจริง
   โดย log `BOSS_PRESETS_ABSORB verify slot=<id> ok=1|0 key=<slotKey> keys=<trait ที่อยู่จริง> missing=<trait ที่ตั้งไว้แต่ยังไม่ติด>`
   และสรุปท้าย `done ... verify=ok` หรือ `verify=mismatch slots=...`; ถ้ายังมี move ค้างและไม่มี move ที่ fail จะลองรอบใหม่ให้ 1 ครั้ง
-- ดู log ได้ที่ `BRTNW_loader.log` โดยค้นคำว่า `BOSS_PRESETS_ABSORB`
+- ดู log ได้ที่ `rotnw-semicolon.log` โดยค้นคำว่า `BOSS_PRESETS_ABSORB`
 
 ## การติดตั้งสำหรับผู้ใช้ทั่วไป (Standalone)
 
@@ -212,7 +223,7 @@ D:\rotnw-semicolon\
 
 1. ติดตั้ง / อัปเกรดเป็นรุ่นนี้
 2. ตรวจสอบ / อัปเดตออนไลน์จาก GitHub
-3. ถอนการติดตั้ง (คืน BetterRTNW loader เดิม)
+3. ถอนการติดตั้ง (คืน loader เดิม: loader ต้นฉบับเกม หรือ loader ของ BetterRTNW ถ้ามีอยู่ก่อนติดตั้ง)
 4. เปลี่ยนโฟลเดอร์เกม
 5. ตรวจสอบสถานะและ SHA-256 แบบละเอียด
 
@@ -251,7 +262,9 @@ D:\rotnw-semicolon\
 
 - ตรวจ SHA-256 ของ `BRTNW_Main.bundle` ที่ฝังในโปรแกรมเทียบกับ `patch.json`
   ทุกครั้งก่อนติดตั้ง
-- ตรวจ SHA-256 ของ loader เดิมก่อนเขียนทับ ถ้าเป็น hash ที่ไม่รู้จักจะไม่แตะไฟล์
+- ตรวจ SHA-256 ของ loader เดิมก่อนเขียนทับ ถ้าเป็น loader ต้นฉบับเกม (`C6D06F8E...`),
+  loader ของ BetterRTNW รุ่นเดิม หรือ loader ของ rotnw-semicolon รุ่นเก่าที่รู้จักจะติดตั้งได้;
+  ถ้าเป็น hash ที่ไม่รู้จักจะไม่แตะไฟล์
 - เก็บ loader เดิมไว้ที่:
   `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\base-BRTNW_Main.bundle`
   (ยังใช้โฟลเดอร์ state/backup ชื่อเดิมเพื่อให้อัปเกรดจากรุ่นก่อนหน้าได้ต่อเนื่อง)
@@ -284,7 +297,7 @@ D:\rotnw-semicolon\
    (หรือเว้นว่างไว้เพื่อใช้แผน Apocalypse Auto ของ scheme ปัจจุบัน)
 4. กด **Apply**
 5. ดู log ที่:
-   `%USERPROFILE%\AppData\LocalLow\roworldsea_aos\GRAVITY\BRTNW_loader.log`
+   `%USERPROFILE%\AppData\LocalLow\roworldsea_aos\GRAVITY\rotnw-semicolon.log`
    ควรเห็น:
 
 ```text
@@ -326,6 +339,9 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2026-12-31: build v1.0.0 เปลี่ยนเป็น standalone loader ของ rotnw-semicolon ไม่ต้องพึ่ง BetterRTNW,
+  รวมฟีเจอร์ BetterRTNW ครบ 21 ฟีเจอร์, ติดตั้งบนเกมสดได้ทันที, Settings tab ชื่อ Semicolon,
+  log `rotnw-semicolon.log`, build ได้เองด้วย `build.cmd` (vendored Lua 5.4.4 + portable Python)
 - 2026-12-31: build v0.10.1 แก้ Rune Engine Preset ให้รองรับ object แบบ `userdata` ของเกม
   (รายชื่อ preset ขึ้นครบและสลับ Rune ได้) และรองรับแพตช์เกม 2026-12-31 ที่เปลี่ยน loader bundle
   เป็น `Remote\d6\e1889e...9efc....bundle` โดยคงไฟล์แพตช์เกมใหม่ไว้ครบ
@@ -445,6 +461,8 @@ BOSS_PRESETS_ABSORB rpc failed ...
   hook `XHDamageShow.Init` เพื่อดักการตีโดนครั้งแรก)
 - `src\dismantle_filters.lua` - แหล่งที่มาของฟีเจอร์ Recycle & Dismantle Filters
 - `src\apocalypse_auto.lua` - แหล่งที่มา Apocalypse Auto (แก้ logic เลือก trait ตามชนิด/คุณภาพสีและไม่ให้ Stellar Power บล็อก)
+- `src\loader_base.lua` - loader framework + Settings tab "Semicolon" (ปรับมาจาก source ของ BetterRTNW v0.1.42)
+- `src\features\*.lua` - ฟีเจอร์ของ BetterRTNW ที่ copy เข้ามาอีก 18 ฟีเจอร์
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
@@ -455,12 +473,17 @@ BOSS_PRESETS_ABSORB rpc failed ...
   `OnClose` / `RefreshTargetList`)
 - `dist\BRTNW_Main.bundle` - loader bundle ที่แพตช์แล้ว
 - `dist\patch.json` - hash และ metadata ของ patch
-- `tools\build_patch.py` - compile `src\boss_presets.lua`, `src\apocalypse_auto.lua` และ
-  `src\dismantle_filters.lua` เป็น Lua 5.4.4 bytecode แทน proto 39, 40 และ 41 ของ outer loader
-  แล้วห่อ embedded Main ด้วย `src\bridge.lua`
+- `tools\build_loader.py` - build หลัก: รวม loader framework + ฟีเจอร์ทั้งหมด + bridge
+  เป็น Lua chunk เดียว, compile ด้วย Lua 5.4.4 (vendored), remap opcode และ patch
+  `Main.lua` ลงใน `assets\stock-main-d6.bundle` (bundle ต้นฉบับเกม hash `C6D06F8E...`)
 - `tools\luac54dump.py` - parser/rotator Lua 5.4 รวม proto ranges
-- `tools\compile_lua544.py` - helper compile Lua 5.4.4 (รองรับ BOM)
-- `tools\verify_bundle.py` - ตรวจ TextAsset diff, wrapper, proto 40 และ metadata
+- `tools\compile_lua544.py` + `tools\lua544_compile.lua` - helper compile Lua 5.4.4 ด้วย `tools\vendor\lua54\lua54.exe`
+- `tools\verify_bundle.py` - ตรวจ TextAsset diff (เปลี่ยนเฉพาะ `Main.lua`), loader chunk, marker ฟีเจอร์ และ metadata
+- `tools\test_loader_framework.py` - ทดสอบ loader framework (OnModule, After/Before/Wrap, toggle, catalog)
+- `tools\build_patch.py` - build แบบเดิม (patch ทับ loader ของ BetterRTNW) เก็บไว้เป็น legacy ไม่ใช้ใน build ใหม่
+- `build.cmd` / `build.ps1` - bootstrap Python portable + pip packages + รัน build/test ทั้งหมด
+- `assets\stock-main-d6.bundle` - bundle ต้นฉบับของเกมสำหรับเป็นฐาน build
+- `tools\vendor\lua54\lua54.exe` - Lua 5.4.4 สำหรับ compile (พร้อม LICENSE)
 - `tools\test_bridge.py` - ทดสอบ logic ของ bridge ใน Lua mock (36 scenarios รวม Rune Engine preset)
 - `tools\test_apocalypse_auto.py` - ทดสอบลำดับคุณภาพสี ค่าพลังสูงสุด `=` pool ร่วม และการคง trait เดิม
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
@@ -476,34 +499,19 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v0.10.1)
+### Hash สำคัญของ build ปัจจุบัน (v1.0.0)
 
-- Standalone EXE SHA-256:
-  `C54F1063939C7BDA6D0B3B70CA434DD31AE35D316EE90B2254845638DF802189`
-- Base BetterRTNW loader SHA-256 (v0.1.7, wrapped for 2026-12-31 game patch):
-  `C025E42FBA86166665D314693ABDD3095A9489DE31B1F68D6E450C3F0413339C`
-- Legacy base BetterRTNW loader SHA-256:
-  `BB6573D49D1577DD9C09F7FD3FAFDD73FE67EB7CD1C406B60785B8443EE6237F`
-- Patched bundle SHA-256:
-  `64B2179CDABF921EDB2C323AAC50568703C888AC4E10AAA29AF6A87C0127A087`
-- Boss Presets source SHA-256:
-  `62C085DAA9F8AC4F4168620436F3F4A6BFAF1521FF55E75F91CC5FB0C55EE1C0`
-- Boss Presets proto 39 SHA-256:
-  `6867FEA64DE4C926A4D0E45864B5C14DB4FF18240CA486668BC488F381569F6F`
-  (size 165199)
-- Apocalypse Auto source SHA-256:
-  `E7CFC5A93BC75EBABE0A2821210030E39B0EE9510B74B9884BA2000C9C65BA28`
-- Apocalypse Auto proto 40 SHA-256:
-  `2E24B4F5C1E0F0A8B6896D4110F288C8DA8B12B0B3714E6E03CC17485E963176`
-  (size 101603)
-- Dismantle Filters source SHA-256:
-  `DE9D6E153F8210C7BBCE273E51AB78EE95D8989B837D06A2AF24D9A70D92F138`
-- Dismantle Filters proto 41 SHA-256:
-  `4B5786AD931AEEC26754C4A259A728D12D49B4F716B0C175E294F9628E85BF89`
-  (size 37090)
-- Bridge wrapper SHA-256:
-  `7D42D94AFAE81682F3B142FC3527971E0EDD0E79F3A7FBD7A3186307ECD6B82B`
-  (size 92647)
+- Stock game bundle SHA-256:
+  `C6D06F8ECDEAE2B3827F7DDE665C82E7D4B902B40109EEE32A2FF563604FA2F9` (size 77175)
+- Original game Main.lua SHA-256:
+  `E390E4F9F3F9428876A983FF005D40208A0ABBAB7A26D18135C42B08CC28F6F8` (size 18919)
+- Patched standalone bundle SHA-256:
+  `0A6F944C979E928977EC5110338005B69A59F1AB4255CBC26ED0C114C2A92BC7`
+  (size 480683)
+- Loader chunk SHA-256/size:
+  `loaderChunkSha256` / `loaderChunkSize` ใน `dist\patch.json`
+- Standalone EXE SHA-256: ดู `D:\rotnw-semicolon\SHA256SUMS.txt` ของ build ล่าสุด
+- Legacy BetterRTNW loader hashes ที่อัปเกรดได้: `C025E42F...`, `BB6573D4...`, `BDB28B7C...`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
   - `B2C869E07551FE771A99EF21C3AF889A5D34CB63C71B4CC283D724572CDA78E6` (v0.10.0 fix, 2026-12-31)
   - `7A5A2B235A69DA857CE8004F2B6772EE73E2E6B52C81053CA1D86CCA323EDF1F` (v0.10.0)
@@ -556,32 +564,24 @@ BOSS_PRESETS_ABSORB rpc failed ...
 
 ```powershell
 cd D:\project\rotnw-semicolon
-# ถ้าไม่พบ tools\py310 ให้ชี้ Py310/Lupa 1.11 (Lua 5.4.4) เองก่อน build
-$env:RTNW_LUA544_PYTHON = "D:\BetterRTNW-win-x64\tools\py310\python\python.exe"
-python tools\test_bridge.py
-python tools\test_target_auto.py
-python tools\test_boss_presets.py
-python tools\test_boss_target_auto.py
-python tools\build_patch.py
-python tools\verify_bundle.py
-python tools\test_runtime_wrapper.py
-python standalone\build.py
-python standalone\test_installer.py
-python standalone\test_updater.py
+build.cmd
 ```
 
-`build_patch.py` จะเลือก base bundle จาก:
-1. ไฟล์ loader ที่ติดตั้งอยู่ ถ้า hash ตรงกับ base ที่รู้จัก
-2. `%LOCALAPPDATA%\BRTNW-Absorb-After-Boss\base-BRTNW_Main.bundle`
-3. `%LOCALAPPDATA%\BetterRTNW\absorb-after-boss-preset\base-BRTNW_Main.bundle`
+`build.ps1` จะ:
+1. ถ้าไม่มี `.build-python\python.exe` จะดาวน์โหลด portable Python 3.12 ลง `.build-python\`
+   แล้วติดตั้ง packages จาก `requirements-build.txt` (UnityPy, lz4, lupa, pyinstaller)
+2. รัน tests ทั้งหมด (loader framework, bridge, target auto, boss presets, stock flow, updater)
+3. รัน `tools\build_loader.py` → `dist\BRTNW_Main.bundle` + `dist\patch.json` + copy เข้า `standalone\data\`
+4. รัน `tools\verify_bundle.py`, `tools\test_runtime_wrapper.py`
+5. รัน `standalone\build.py` → `D:\rotnw-semicolon\` (กำหนดเองได้ด้วย `-OutputDir` หรือ `ROTNW_OUTPUT_DIR`)
+6. รัน `standalone\test_installer.py` กับ exe ที่ build
 
-ถ้า loader ที่ติดตั้งอยู่ไม่ใช่ base ที่รู้จักและไม่พบ backup ที่ถูกต้อง
-script จะหยุดและไม่พยายาม wrap loader ที่อาจแพตช์อยู่แล้ว
-สามารถระบุ base bundle เองได้:
+ไม่ต้องใช้ `D:\BetterRTNW-win-x64` หรือ Python 3.10/Lupa 1.11 อีกต่อไป
+(Lua 5.4.4 compiler อยู่ใน `tools\vendor\lua54\lua54.exe`)
 
-```powershell
-python tools\build_patch.py "C:\path\to\original\loader.bundle"
-```
+ฟีเจอร์ของ BetterRTNW ถูก extract ครั้งเดียวจาก patch pack `v0.1.42` ด้วย
+`python tools\extract_upstream_sources.py` เป็น source ใน repo แล้ว (build ไม่ต้องใช้ BetterRTNW)
+ดู `NOTICE.md` เรื่องเครดิต/สิทธิ์การใช้งาน
 
 ### Legacy scripts
 
