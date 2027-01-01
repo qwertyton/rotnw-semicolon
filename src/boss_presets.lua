@@ -18,13 +18,14 @@ BRTNW.Define("boss_presets", function(F)
     runeNone = "None",
     runeMissing = "(not found)",
     runeUnavailable = "Rune Engine presets unavailable",
-    runeHelp = "Pick one of the game's Rune Engine presets. Apply switches to it last, after Cards, Special Skills and Absorb. If the saved preset no longer exists, your current runes are kept.",
+    runeHelp = "Pick one of the game's Rune Engine presets. Apply switches to it last, after Ammo/Element, Cards, Special Skills and Absorb. If the saved preset no longer exists, your current runes are kept.",
     ammo = "Ammo / Element",
     ammoTitle = "Ammo / Element",
     ammoNotSet = "Not set - keeps current",
     ammoKeep = "Keep current",
+    ammoNone = "None",
     ammoEmpty = "No ammo or element option for this job.",
-    ammoHint = "Tap the icon to choose arrow, bullet or element item.",
+    ammoHint = "Tap the icon to choose arrow, bullet, element item or None.",
     absorbConfigured = "{0} traits configured",
     absorbNotSet = "Not set - uses current scheme's Apocalypse Auto plan",
     absorbPlanHint = "Configure traits to absorb for this Boss Preset. Apply uses the current Sky scheme.",
@@ -62,7 +63,7 @@ BRTNW.Define("boss_presets", function(F)
     targetAuto = "Auto switch",
     targetAutoOn = "On - switches after first hit on this boss",
     targetAutoOff = "Off - use Apply only",
-    targetAutoHelp = "Auto switch: after your first hit lands on this boss, automatically applies this preset once (Cards, Special Skills, Ammo/Element, Absorb and Rune). If the game blocks changing cards in combat, the switch is skipped. When the target does not match, your current setup is kept.",
+    targetAutoHelp = "Auto switch: after your first hit lands on this boss, automatically applies this preset once (Ammo/Element, Cards, Special Skills, Absorb and Rune). If the game blocks changing cards in combat, the switch is skipped. When the target does not match, your current setup is kept.",
     noBoss = "No boss selected",
     noGear = "Nothing equipped",
     apply = "Apply",
@@ -71,7 +72,7 @@ BRTNW.Define("boss_presets", function(F)
     hotkeysButton = "Hotkeys",
     bossesButton = "Bosses",
     hotkeyTitle = "Hotkey Presets",
-    hotkeyHint = "Configure Cards, Special Skills, Ammo/Element, Absorb and Rune for {0}. Press {0} to apply them.",
+    hotkeyHint = "Configure Ammo/Element, Cards, Special Skills, Absorb and Rune for {0}. Press {0} to apply them.",
     hotkeyClear = "Clear",
     hotkeyApplied = "Hotkey Preset applied: {0}",
     hotkeyFailed = "Hotkey Preset stopped at {0}/{1}",
@@ -101,7 +102,7 @@ BRTNW.Define("boss_presets", function(F)
     noStunts = "No gear with an unlocked Special Skill slot",
     forestBoss = "{0} · Stage {1}",
     players = "Players",
-    help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.\nAmmo / Element: pick the arrow, bullet or element-switch item for this preset. Apply switches it after Cards and Special Skills; if the item is missing or the game rejects it, the current item is kept.\nRune: pick a saved Rune Engine preset to switch to after Cards, Special Skills, Ammo/Element and Absorb. If that preset is missing, your current runes are kept.\nAuto switch: after your first hit lands on this boss, applies this preset once automatically (Cards, Special Skills, Ammo/Element, Absorb and Rune). Targets without a match keep your current setup.",
+    help = "Auto: updates this item whenever a better one is available.\nKeep: no longer updates this item when a better one is available.\nChanging an item while it is on Auto makes that slot Keep. Tap the label under an item to switch it.\nAbsorb: configure traits to absorb for this Boss Preset like Apocalypse Auto. After Apply succeeds, the game stays on the current Sky scheme and transfers those traits; if not configured, Apocalypse Auto's own plan for the current scheme is used.\nAmmo / Element: pick the arrow, bullet or element-switch item for this preset. None switches to the job's default/base item (no element for element jobs). Apply switches it first, before Cards and Special Skills; if the item is missing or the game rejects it, the current item is kept.\nRune: pick a saved Rune Engine preset to switch to after Ammo/Element, Cards, Special Skills and Absorb. If that preset is missing, your current runes are kept.\nAuto switch: after your first hit lands on this boss, applies this preset once automatically (Ammo/Element, Cards, Special Skills, Absorb and Rune). Targets without a match keep your current setup.",
   }
   local CARD_SLOTS = {5, 6, 4, 7, 8, 9, 10, 1, 2, 3, 12}
   local SLOT_ITEM_TYPE = {[1] = 51, [2] = 52, [3] = 53, [4] = 54, [6] = 69, [7] = 55, [8] = 56, [9] = 60, [10] = 60, [12] = 58}
@@ -191,9 +192,11 @@ BRTNW.Define("boss_presets", function(F)
     return text
   end
 
+  local AMMO_NONE = 0
+
   local function normalizeAmmoItem(value)
     local n = tonumber(value)
-    if nil == n or n <= 0 or n ~= math.floor(n) then
+    if nil == n or n < AMMO_NONE or n ~= math.floor(n) then
       return nil
     end
     return n
@@ -497,6 +500,15 @@ BRTNW.Define("boss_presets", function(F)
     return find(101)
   end
 
+  local function ammoDefaultId(row)
+    local value = configField(row, "DefaultItemId", 5)
+    local n = tonumber(value)
+    if nil == n or n <= 0 or n ~= math.floor(n) then
+      return nil
+    end
+    return n
+  end
+
   local function ammoInfo(itemId)
     if nil == itemId then
       return nil, nil
@@ -518,7 +530,7 @@ BRTNW.Define("boss_presets", function(F)
     if "table" == type(list) then
       for _, value in ipairs(list) do
         local itemId = normalizeAmmoItem(value)
-        if nil ~= itemId and not seen[itemId] then
+        if nil ~= itemId and itemId ~= AMMO_NONE and not seen[itemId] then
           seen[itemId] = true
           local icon, name = ammoInfo(itemId)
           items[#items + 1] = {itemId = itemId, icon = icon, name = name}
@@ -2079,12 +2091,18 @@ BRTNW.Define("boss_presets", function(F)
   local k_AmmoTimeoutMs = 1500
 
   local function sendAmmo(plan, done)
-    local itemId = plan and plan.ammo
+    local stored = plan and plan.ammo
     local key = plan and plan.key or "?"
-    if nil == itemId then
+    if nil == stored then
       done(true)
       return
     end
+    local isNone = tonumber(stored) == AMMO_NONE
+    local itemId = stored
+    if isNone then
+      itemId = ammoDefaultId(findAmmoRow(currentJobId()))
+    end
+    local logItem = isNone and ("none(" .. tostring(itemId or "?") .. ")") or tostring(itemId)
     local function log(text)
       BRTNW.Log("BOSS_PRESETS_AMMO " .. tostring(text))
     end
@@ -2104,16 +2122,20 @@ BRTNW.Define("boss_presets", function(F)
       return nil ~= current and tostring(current) == tostring(itemId)
     end
     local function skip(reason)
-      log("skip key=" .. tostring(key) .. " item=" .. tostring(itemId) .. " reason=" .. tostring(reason))
+      log("skip key=" .. tostring(key) .. " item=" .. logItem .. " reason=" .. tostring(reason))
       done(true)
     end
+    if isNone and nil == itemId then
+      skip("no-default")
+      return
+    end
     if matches() then
-      log("skip key=" .. tostring(key) .. " item=" .. tostring(itemId) .. " reason=already")
+      log("skip key=" .. tostring(key) .. " item=" .. logItem .. " reason=already")
       done(true)
       return
     end
     local model = BagMainModel
-    if type(model) == "table" and type(model.GetItemNumByConfigID) == "function" then
+    if not isNone and type(model) == "table" and type(model.GetItemNumByConfigID) == "function" then
       local okCount, count = pcall(model.GetItemNumByConfigID, model, itemId)
       if okCount and nil ~= tonumber(count) and tonumber(count) <= 0 then
         skip("no-item")
@@ -2141,7 +2163,7 @@ BRTNW.Define("boss_presets", function(F)
       finished = true
       cleanup()
       if ok then
-        log("done key=" .. tostring(key) .. " item=" .. tostring(itemId))
+        log("done key=" .. tostring(key) .. " item=" .. logItem)
       end
       done(ok)
     end
@@ -2151,7 +2173,7 @@ BRTNW.Define("boss_presets", function(F)
       end
       finished = true
       cleanup()
-      log("skip key=" .. tostring(key) .. " item=" .. tostring(itemId) .. " reason=timeout")
+      log("skip key=" .. tostring(key) .. " item=" .. logItem .. " reason=timeout")
       done(true)
     end
     local events = EventDefine
@@ -2192,13 +2214,18 @@ BRTNW.Define("boss_presets", function(F)
         return
       end
       finished = true
-      log("skip key=" .. tostring(key) .. " item=" .. tostring(itemId) .. " reason=unconfirmed")
+      log("skip key=" .. tostring(key) .. " item=" .. logItem .. " reason=unconfirmed")
       done(true)
     end
   end
 
   function M.Steps(plan)
     local steps = {}
+    if nil ~= plan.ammo then
+      steps[#steps + 1] = function(done)
+        sendAmmo(plan, done)
+      end
+    end
     if #plan.stunts.pairs > 0 then
       local list = {}
       for _, pair in ipairs(plan.stunts.pairs) do
@@ -2227,11 +2254,6 @@ BRTNW.Define("boss_presets", function(F)
             end
           end)
         end
-      end
-    end
-    if nil ~= plan.ammo then
-      steps[#steps + 1] = function(done)
-        sendAmmo(plan, done)
       end
     end
     return steps
@@ -3833,7 +3855,10 @@ BRTNW.Define("boss_presets", function(F)
       body:finish()
       list:begin()
       local items = win.items or {}
-      local tiles = {{itemId = nil, name = TEXT.ammoKeep, icon = nil}}
+      local tiles = {
+        {itemId = nil, name = TEXT.ammoKeep, icon = nil},
+        {itemId = AMMO_NONE, name = TEXT.ammoNone, icon = nil},
+      }
       for _, item in ipairs(items) do
         tiles[#tiles + 1] = item
       end
@@ -4675,7 +4700,12 @@ BRTNW.Define("boss_presets", function(F)
     local function ammoSection(ctx, preset, y, hotkey)
       y = section(TEXT.ammo, y)
       local itemId = M.Ammo(ctx.key)
-      local icon, name = ammoInfo(itemId)
+      local icon, name
+      if itemId == AMMO_NONE then
+        icon, name = nil, TEXT.ammoNone
+      else
+        icon, name = ammoInfo(itemId)
+      end
       local title = nil ~= itemId and (name or tostring(itemId)) or TEXT.ammoNotSet
       layer:label(10, y, 900, 44, title, 32, C.white, TextAnchor.MiddleLeft, true)
       layer:box("ammoSelect", 10, y + 52, 120, 120, C.clear, function()
@@ -4688,6 +4718,8 @@ BRTNW.Define("boss_presets", function(F)
       if nil ~= icon and "" ~= icon then
         layer:picture(15, y + 57, 110, icon)
         badge(10, y + 52, 120)
+      elseif itemId == AMMO_NONE then
+        layer:label(10, y + 52, 120, 120, TEXT.ammoNone, 28, C.white, TextAnchor.MiddleCenter, true)
       elseif nil ~= itemId then
         layer:label(10, y + 52, 120, 120, "?", 72, C.white, TextAnchor.MiddleCenter, false, true)
       else

@@ -8,13 +8,13 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 --------------------------------------------------------------------
 ความสามารถ
 --------------------------------------------------------------------
-- รวมฟีเจอร์ของ BetterRTNW ทั้งหมด (21 ฟีเจอร์): Boss Presets, Apocalypse Auto,
+- รวมฟีเจอร์ของ BetterRTNW ทั้งหมด (22 ฟีเจอร์): Boss Presets, Apocalypse Auto,
   Recycle & Dismantle Filters, Compact Channel UI, Short Guarantee Text,
   Endless Tower 1F Button, Compact Legend Cup Button, Raid Frame Improvement,
   Suppress Raid Popup in Combat, Claims Event Widget, Full-Map Chest Markers,
   Guild League Battle Export, Giant Fly Wing Button, Char Sim Export, Combat Log,
   Extended Options, Weight Breakdown, Nameplate Filter, Banquet Frame Switch,
-  HUD Chat Channels, Tweaks และฟีเจอร์เสริมของ rotnw-semicolon (Absorb หลัง Apply,
+  HUD Chat Channels, Pet Auto Switch, Tweaks และฟีเจอร์เสริมของ rotnw-semicolon (Absorb หลัง Apply,
   Absorb Plan/Templates, Hotkey Presets, Rune Engine Preset, Auto switch,
   Auto Target Select, Guild Gate, Own Guild Check)
 - เปิด/ปิดทุกฟีเจอร์ได้ที่ Settings > Semicolon ในเกม
@@ -71,8 +71,12 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
   ตอนยืนยันผล move, final audit หลังจบทุกช่อง (log `verify slot=...`, `verify=ok` หรือ
   `verify=mismatch` และลองซ้ำ 1 รอบถ้ามี move ค้าง), เรียง Weapon (5) กับ Off-Hand (6/6a)
   ให้อาวุธสีคุณภาพสูงกว่า (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ทำก่อน
+- v1.2.0: เพิ่ม Pet Auto Switch (สวิตช์ Auto ข้างปุ่ม ? ในหน้า Pet → ออกรบ, สลับ寵ออกรบตามลำดับ
+  ตำแหน่งต่อสู้ → สำรอง 1-3 วนกลับ, หน่วงตัวละ 5 วินาที, เคารพคูลดาวน์/寵ตาย/ช่องว่าง,
+  จำสถานะแยกต่อ character) และ Ammo / Element Preset เลือก None (ค่า default ของอาชีพ)
+  พร้อมสลับเป็นขั้นแรกก่อน Special Skills/Cards/Absorb/Rune
 - v1.1.0: เพิ่ม Ammo / Element Preset (ไอคอนลูกธนู/กระสุน/ไอเทมสลับธาตุใน Boss Presets และ Hotkey Presets,
-  เลือกผ่าน picker, Apply หลัง Special Skills และก่อน Absorb) และปรับเมนู standalone เป็นแบบ BetterRTNW
+  เลือกผ่าน picker (มี Keep current/None), Apply เป็นขั้นแรกก่อน Special Skills และ Absorb) และปรับเมนู standalone เป็นแบบ BetterRTNW
   (กล่อง Status ด้านบน, เลือกด้วยปุ่มลูกศร + Enter, เพิ่ม Exit)
 - v1.0.0: เปลี่ยนเป็น loader ของ rotnw-semicolon เอง ไม่ต้องพึ่ง BetterRTNW,
   รวมฟีเจอร์ BetterRTNW ครบ 21 ฟีเจอร์, ติดตั้งบนเกมสดได้ทันที (สำรอง/คืน loader ต้นฉบับเกม),

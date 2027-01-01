@@ -27,7 +27,7 @@ from compile_lua544 import compile_lua  # noqa: E402
 from build_patch import get_main_textasset, patch_serialized  # noqa: E402
 from odin_bundle import read_bundle, write_bundle  # noqa: E402
 
-FEATURE_VERSION = "1.1.0"
+FEATURE_VERSION = "1.2.0"
 LOADER_MARKER = b"__SEMICOLON_HOOK_LOADER__"
 
 STOCK_BUNDLE = ROOT / "assets" / "stock-main-d6.bundle"
@@ -104,6 +104,9 @@ LEGACY_PATCHED_BUNDLE_SHA256 = [
     "99293BD94CD6E06F611CED3826C28E21304FA973827BF4EBAFB4523B801A0B3F",
     "1F086BAC60EC4A4BBA2CB4EC367DFDA93EA2A388144D9E885AE917192DA18846",
     "83D63574090881945850E4EA33FAF4448D70F0BAB11DA48BCEF2BE4E9C25A07A",
+    "3CFDDC9A85B580F8876F64726F7F93E7E0F1490CAF463B6D4A8971CD60D11015",
+    "7E937C5EFF39413A7DAD0C48BBCE65689C32298C7C27B3DC84A87D1D9D65B080",
+    "527B2AA4E801CDDF27A813A771183753F58CE0388838FF833ADA011CF89BD4E8",
 ]
 
 FEATURE_MARKERS = {
@@ -129,6 +132,7 @@ FEATURE_MARKERS = {
     "banquet_frame_switch": b"banquet_frame_switch",
     "chat_channel_filter": b"chat_channel_filter",
     "tweaks": b"tweaks",
+    "pet_auto_switch": b"pet_auto_switch",
     "options_menu": b"options_menu",
 }
 

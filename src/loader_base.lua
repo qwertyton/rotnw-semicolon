@@ -487,6 +487,7 @@ BRTNW.Catalog = {
     {id = "banquet-frame-switch", tab = "features", section = "interface", name = "Banquet Frame Switch", desc = "During a Guild or Family Banquet, adds a button at the left edge to switch between the banquet panel and the Quest/Party panel. The banquet keeps running while its panel is hidden.", feature = "banquet_frame_switch"},
     {id = "chat-channel-filter", tab = "features", section = "interface", name = "HUD Chat Channels", desc = "Adds Guild, Party, Team and DM labels next to the HUD chat to show only that channel, with a line below to write in it (DMs to a chosen player, /r to reply). Recruit posts show the members' jobs and a Join button, and names and links can be clicked. On PC, drag the top edge to make the chat taller and use + / - for the text size. A Chat tab in the settings can pulse the channel, play a sound or hide the game's popup when someone tags you or sends you a DM. Off by default on phones.", feature = "chat_channel_filter"},
     {id = "tweaks", tab = "features", section = "interface", name = "Tweaks", desc = "Adds a Tweaks tab to the Semicolon settings to unload models you don't need: other players (All, Enemy, Friendly or Non-Party), pets, outfit effects and decorative NPCs, in the scenes you pick (Guild League, Siege, Airship, Open World or All). Hidden players keep their name; your own character and pet always stay. It can also hide on-screen announcements by type, mute the button click sound and, on PC, keep the sound on while the game is in the background.", feature = "tweaks"},
+    {id = "pet-auto-switch", tab = "features", section = "combat", name = "Pet Auto Switch", desc = "Adds an Auto button beside the ? on the Pet Outrab page. While on, switches the active battle pet through battle position and reserves 1-3 in order whenever the next pet is ready.", feature = "pet_auto_switch"},
   }
 }
 BRTNW.CatalogIdOf = {
@@ -511,6 +512,7 @@ BRTNW.CatalogIdOf = {
   ["banquet_frame_switch"] = "banquet-frame-switch",
   ["chat_channel_filter"] = "chat-channel-filter",
   ["tweaks"] = "tweaks",
+  ["pet_auto_switch"] = "pet-auto-switch",
 }
 BRTNW.DefaultOn = false
 BRTNW.Fingerprints = {
@@ -720,6 +722,13 @@ BRTNW.Fingerprints = {
   ["party_random_teleport"] = {
     ["MainGame/UI/Module/Map/View/MapAreaPanel|BindUIEvent"] = "code:fd9b345d76dadf3e",
     ["MainGame/UI/Module/Map/View/MapAreaPanel|OnDestroy"] = "code:fa71efb259f924b5",
+  },
+  ["pet_auto_switch"] = {
+    ["MainGame/UI/Module/PetMain/Controller/PetMainController|OnRegister"] = "code:91d6dc10f06a293d",
+    ["MainGame/UI/Module/PetMain/View/PetBattleInfoView|OnInit"] = "code:911799c2f3c391b0",
+    ["MainGame/UI/Module/PetMain/View/PetInBattleView|OnDestroy"] = "code:3399bc8cac8df488",
+    ["MainGame/UI/Module/PetMain/View/PetInBattleView|OnInit"] = "code:8161b064682216a6",
+    ["MainGame/UI/Module/PetMain/View/PetInBattleView|ShowPageInfo"] = "code:465e3269991acc46",
   },
   ["short_crystal_attempt_text"] = {
     ["MainGame/UI/Module/TalentNew/View/TalentNewCompoundView|RefreshCompoundOneItem"] = "code:d5fc167a2625be72",

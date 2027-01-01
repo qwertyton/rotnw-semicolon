@@ -1,12 +1,12 @@
-# rotnw-semicolon (v1.1.0)
+# rotnw-semicolon (v1.2.0)
 
 โปรแกรม mod loader + installer แบบ standalone ของ **rotnw-semicolon** (ไม่ต้องติดตั้ง BetterRTNW ก่อน):
 
-- รวมฟีเจอร์ของ BetterRTNW ไว้ครบทั้ง 21 ฟีเจอร์ (Boss Presets, Apocalypse Auto, Recycle & Dismantle Filters,
+- รวมฟีเจอร์ของ BetterRTNW ไว้ครบทั้ง 22 ฟีเจอร์ (Boss Presets, Apocalypse Auto, Recycle & Dismantle Filters,
   Compact Channel UI, Short Guarantee Text, Endless Tower 1F Button, Compact Legend Cup Button,
   Raid Frame Improvement, Suppress Raid Popup in Combat, Claims Event Widget, Full-Map Chest Markers,
   Guild League Battle Export, Giant Fly Wing Button, Char Sim Export, Combat Log, Extended Options,
-  Weight Breakdown, Nameplate Filter, Banquet Frame Switch, HUD Chat Channels, Tweaks)
+  Weight Breakdown, Nameplate Filter, Banquet Frame Switch, HUD Chat Channels, Pet Auto Switch, Tweaks)
 - เปิด/ปิดทุกฟีเจอร์ได้ที่ **Settings > Semicolon** ในเกม (log อยู่ที่ `rotnw-semicolon.log`)
 - ติดตั้งบนเกมสดได้ทันที สำรอง/คืน loader ต้นฉบับของเกมได้ และยังอัปเกรดจาก loader เดิมของ rotnw-semicolon/BetterRTNW ได้
 - build จาก repo นี้ได้เองด้วย `build.cmd` (vendored Lua 5.4.4 + portable Python bootstrap)
@@ -31,7 +31,7 @@
 - ใน **Boss Presets** และ **Hotkey Presets** ทุก preset มีแถว **Rune** (ปุ่ม **Select**)
   ให้เลือก **preset ของ Rune Engine ในเกม** (รายชื่อ preset ที่มีในเกม) หรือเลือก **None**
 - กด **Apply** (หรือ Auto switch / hotkey) ระบบจะสลับ Rune Engine ตามลำดับ **หลังสุด**:
-  Cards → Special Skills → Ammo/Element → Absorb → Rune
+  Ammo/Element → Cards → Special Skills → Absorb → Rune
 - ถ้าไม่ได้ตั้ง Rune ไว้ จะข้าม (log `BOSS_PRESETS_RUNE skip ... reason=not-set`)
 - ถ้า preset ของเกมที่เก็บไว้ไม่มีอยู่แล้ว / ถูกล็อก / สลับไม่สำเร็จ จะ **คง rune เดิม** ไว้
   และเขียน log `BOSS_PRESETS_RUNE skip ... reason=preset-missing|locked|rejected`
@@ -44,17 +44,35 @@
 
 - ใน **Boss Presets** และ **Hotkey Presets** มีช่อง **Ammo / Element** เป็นไอคอนสี่เหลี่ยมเล็ก ๆ แบบเดียวกับ Special Skills
   - แสดงไอคอนลูกธนู / กระสุน / ไอเทมสลับธาตุของรายการที่เลือกอยู่ (ยังไม่เลือกแสดง `+`)
-  - กดไอคอนเพื่อเปิด picker เป็นกริดไอคอนของตัวเลือกตามอาชีพปัจจุบัน + ช่อง **Keep current**
+  - กดไอคอนเพื่อเปิด picker เป็นกริดไอคอนของตัวเลือกตามอาชีพปัจจุบัน + ช่อง **Keep current** และ **None**
+  - **None** = สลับเป็นค่า default/base ของอาชีพจาก `JobSpecialSwitchButtonConfig` ช่องที่ 5
+    (อาชีพสาย Element = ไม่มีธาตุ, Archer/Gunslinger = ลูกธนู/กระสุนพื้นฐาน) ไม่ต้องมีไอเทมในกระเป๋า
 - รายการตัวเลือกมาจาก `JobSpecialSwitchButtonConfig`:
   - Archer (401) และสายต่อยอด → ลูกธนู
   - Gunslinger (801) และสายต่อยอด → กระสุน
   - อาชีพอื่น ๆ / default (101) → ไอเทมสลับธาตุอาวุธ 4 ธาตุ
-- ข้อมูลเก็บในช่อง `e` ของ preset (`itemId`; ไม่มีค่า = Keep)
-- กด Apply จะสลับรายการนี้ **หลัง Cards/Special Skills และก่อน Absorb** โดยเรียก
+- ข้อมูลเก็บในช่อง `e` ของ preset (`itemId`; `0` = None; ไม่มีค่า = Keep)
+- กด Apply จะสลับรายการนี้ **เป็นขั้นแรกสุด ก่อน Special Skills/Cards/Absorb/Rune** โดยเรียก
   `BagMainController:SetArrowType(itemId)` และรอ event `OnReceiveArrowTypeData`
-  (timeout 1.5 วินาที)
-- ถ้าไอเทมไม่พอ / มีรายการเดิมอยู่แล้ว / เกมไม่ตอบรับ จะข้ามแบบไม่ทำให้ Apply ล้มทั้งชุด
-  พร้อม log `BOSS_PRESETS_AMMO skip ...`; สำเร็จจะเห็น `BOSS_PRESETS_AMMO done key=<key> item=<itemId>`
+  (timeout 1.5 วินาที; กรณี None จะ resolve itemId เป็นค่า default ของอาชีพตอน Apply)
+- ถ้าไอเทมไม่พอ / มีรายการเดิมอยู่แล้ว / ไม่มีค่า default ของอาชีพ / เกมไม่ตอบรับ
+  จะข้ามแบบไม่ทำให้ Apply ล้มทั้งชุด พร้อม log `BOSS_PRESETS_AMMO skip ...`;
+  สำเร็จจะเห็น `BOSS_PRESETS_AMMO done key=<key> item=<itemId|none(id)>`
+
+## Pet Auto Switch (v1.2.0+)
+
+- ในหน้า **Pet → ออกรบ** มีสวิตช์ **Auto** อยู่ข้างปุ่ม `?` (แสดงเฉพาะแท็บออกรบ)
+  - สวิตช์แบบรางมน + วงกลมขาว: เปิด = รางสีฟ้า/วงกลมขวา, ปิด = รางสีเทา/วงกลมซ้าย
+  - กดเพื่อเปิด/ปิด และบันทึกแยกต่อ character ใน `PlayerPrefs` (`BRTNW_PetAutoSwitch_<playerId>`)
+- เมื่อเปิด Auto ระบบจะสลับ寵ออกรบตัวปัจจุบันตามลำดับ
+  **ตำแหน่งต่อสู้ → สำรอง 1 → สำรอง 2 → สำรอง 3 → วนกลับ**
+- หน่วงให้寵แต่ละตัวอยู่ครบ **5 วินาที** ก่อนสลับตัวถัดไป
+  - ถ้าครบ 5 วิแล้ว寵ถัดไปยังติดคูลดาวน์ (`GetBattleSummonOffPetData` + `PetGameSettingConfig.PetSwitchTime`) จะรอจนพร้อม
+  - ถ้า寵ปัจจุบันตายหรือยังไม่มี寵ออกสนาม จะสลับ/เรียกตัวถัดไปทันที
+  - ข้ามช่องว่างและ寵ที่ยังตายอยู่
+- ทำงานเฉพาะตอนต่อสู้ ไม่ spectate ไม่ขี่/ปีน และไม่ติดข้อจำกัด PetList ของดันเจี้ยน;
+  กันส่ง RPC ซ้ำระหว่างรอ resposta, timeout/backoff, และ resync ถ้าผู้ใช้สลับ寵เอง
+- สลับผ่าน `PetMainController:RpcC2BSummonPet(petId)`; ดู log ได้ที่ `PET_AUTO_SWITCH` ใน `rotnw-semicolon.log`
 
 ## Boss Presets Auto Switch (v0.9.2+)
 
@@ -360,9 +378,13 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2027-01-02: build v1.2.0 เพิ่ม **Pet Auto Switch** (สวิตช์ Auto ข้างปุ่ม `?` ในหน้า Pet → ออกรบ,
+  สลับ寵ออกรบตามลำดับตำแหน่งต่อสู้ → สำรอง 1-3 วนกลับ, หน่วงตัวละ 5 วินาที,
+  เคารพคูลดาวน์/寵ตาย/ช่องว่าง, จำสถานะแยกต่อ character) และอัปเดต **Ammo / Element Preset**
+  ให้เลือก **None** (ค่า default ของอาชีพ) ได้ พร้อมสลับ Ammo/Element เป็นขั้นแรกก่อน Special Skills/Cards/Absorb/Rune
 - 2027-01-01: build v1.1.0 เพิ่ม **Ammo / Element Preset** ใน Boss Presets และ Hotkey Presets
   เป็นไทล์ไอคอนสี่เหลี่ยมแบบ Special Skills (ลูกธนู/กระสุน/ไอเทมสลับธาตุตามอาชีพ)
-  กดเปิด picker กริดไอคอน + Keep current, Apply หลัง Special Skills ก่อน Absorb
+  กดเปิด picker กริดไอคอน + Keep current/None, Apply เป็นขั้นแรกก่อน Special Skills/Absorb
   (`BagMainController:SetArrowType` + `OnReceiveArrowTypeData`); ปรับเมนู standalone
   เป็นกล่อง Status แบบ BetterRTNW เลือกด้วยปุ่มลูกศร + Enter และเพิ่ม Exit
 - 2026-12-31: build v1.0.0 เปลี่ยนเป็น standalone loader ของ rotnw-semicolon ไม่ต้องพึ่ง BetterRTNW,
@@ -488,7 +510,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `src\dismantle_filters.lua` - แหล่งที่มาของฟีเจอร์ Recycle & Dismantle Filters
 - `src\apocalypse_auto.lua` - แหล่งที่มา Apocalypse Auto (แก้ logic เลือก trait ตามชนิด/คุณภาพสีและไม่ให้ Stellar Power บล็อก)
 - `src\loader_base.lua` - loader framework + Settings tab "Semicolon" (ปรับมาจาก source ของ BetterRTNW v0.1.42)
-- `src\features\*.lua` - ฟีเจอร์ของ BetterRTNW ที่ copy เข้ามาอีก 18 ฟีเจอร์
+- `src\features\*.lua` - ฟีเจอร์ของ BetterRTNW ที่ copy เข้ามาอีก 18 ฟีเจอร์ + `pet-auto-switch.lua` (ฟีเจอร์เพิ่มเอง)
 - `src\bridge.lua` - bridge รัน Apocalypse Auto transfer อยู่เบื้องหลัง
   (hook `BossPresets.Run`, ใช้ `M.Absorb`, `M.SlotKey`, `M.Planned`,
   `M.State`, `M.Settings`, `M.NextMove`, RPC `SkyStarController:ReqSkyStarAffix`;
@@ -514,6 +536,7 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `tools\test_apocalypse_auto.py` - ทดสอบลำดับคุณภาพสี ค่าพลังสูงสุด `=` pool ร่วม และการคง trait เดิม
 - `tools\test_target_auto.py` - ทดสอบ logic + UI smoke/scroll ของ Auto Target Select ใน Lua mock (14 scenarios)
 - `tools\test_boss_presets.py` - ทดสอบ storage/API ของ Absorb Plan, Auto switch flag และ Rune preset
+- `tools\test_pet_auto_switch.py` - ทดสอบสวิตช์ Auto, การจำสถานะต่อ character, ลำดับ寵, คูลดาวน์, การหน่วง 5 วินาที และ guard ต่าง ๆ
 - `tools\test_boss_target_auto.py` - ทดสอบ Auto Switch ใน Lua mock (12 scenarios:
   first hit, per-preset flag, duplicate monsterId, pet/other caster, busy queue,
   dead pending target, AbsorbBusy, failure/battle skip, manual apply, guild gate)
@@ -525,15 +548,15 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v1.1.0)
+### Hash สำคัญของ build ปัจจุบัน (v1.2.0)
 
 - Stock game bundle SHA-256:
   `C6D06F8ECDEAE2B3827F7DDE665C82E7D4B902B40109EEE32A2FF563604FA2F9` (size 77175)
 - Original game Main.lua SHA-256:
   `E390E4F9F3F9428876A983FF005D40208A0ABBAB7A26D18135C42B08CC28F6F8` (size 18919)
 - Patched standalone bundle SHA-256:
-  `3CFDDC9A85B580F8876F64726F7F93E7E0F1490CAF463B6D4A8971CD60D11015`
-  (size 487607)
+  `AE2ACFB97E96D543237676F150ABD14B965ECD77A6A53AE833D1BD4E1CB9B87A`
+  (size 496328)
 - Loader chunk SHA-256/size:
   `loaderChunkSha256` / `loaderChunkSize` ใน `dist\patch.json`
 - Standalone EXE SHA-256: ดู `D:\rotnw-semicolon\SHA256SUMS.txt` ของ build ล่าสุด

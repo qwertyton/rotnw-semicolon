@@ -72,6 +72,7 @@ if (-not $SkipTests) {
     Run-Py "tools\test_boss_target_auto.py"
     Run-Py "tools\test_boss_presets_stunts.py"
     Run-Py "tools\test_apocalypse_auto.py"
+    Run-Py "tools\test_pet_auto_switch.py"
     Run-Py "standalone\test_stock_flow.py"
     Run-Py "standalone\test_menu.py"
     Run-Py "standalone\test_updater.py"

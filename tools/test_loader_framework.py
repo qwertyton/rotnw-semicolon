@@ -40,6 +40,7 @@ for _, id in ipairs({
   "claims_event_widget", "full_map_chests", "guild_league_battle_export",
   "party_random_teleport", "char_sim_export", "combat_log", "extended_options",
   "bag_weight", "nameplate_filter", "banquet_frame_switch", "chat_channel_filter", "tweaks",
+  "pet_auto_switch",
 }) do
   check("catalog has " .. id, seen[id] == true)
 end

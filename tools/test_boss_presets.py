@@ -596,6 +596,75 @@ sameSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
 assert_equal(#setCalls, 0, "no SetArrowType when already selected")
 assert_equal(doneValues[1], true, "already-selected soft-skips")
 
+-- None is stored as 0 and still counts as a configured ammo option.
+assert_equal(M.SetAmmo("bossNone", 0), 0, "none ammo set")
+assert_equal(M.Ammo("bossNone"), 0, "none ammo stored")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert_equal(data.b.bossNone.e, 0, "none ammo persisted")
+M.SetAmmo("hk:5", 0)
+assert_equal(M.HotkeyConfigured(5), true, "none-only hotkey configured")
+M.SetAmmo("hk:5", nil)
+assert_equal(M.HotkeyConfigured(5), false, "clearing none unconfigures hotkey")
+
+-- Ammo step runs before Special Skills and Cards.
+setCalls = {}
+doneValues = {}
+BagMainModel.count = 1
+BagMainModel.arrow_type = 11831001
+local orderedSteps = M.Steps({
+  key = "bossAmmo",
+  ammo = 11834001,
+  stunts = {pairs = {{leftItemData = {}, rightItemData = {}}}},
+  cards = {moves = {}},
+})
+assert_equal(#orderedSteps, 2, "ammo + special skill steps")
+local orderOk = pcall(function()
+  orderedSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+end)
+assert(orderOk, "first step is ammo and runs cleanly")
+assert_equal(#setCalls, 1, "ammo applies before special skill step")
+assert_equal(setCalls[1], 11834001, "first step changes ammo")
+
+-- None resolves to the current job's default/base item without needing stock.
+setCalls = {}
+doneValues = {}
+ammoLogs = {}
+BagMainModel.arrow_type = 11832001
+BagMainModel.count = 0
+local noneSteps = M.Steps({key = "bossNone", ammo = 0, stunts = {pairs = {}}, cards = {moves = {}}})
+noneSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+assert_equal(#setCalls, 1, "none calls SetArrowType")
+assert_equal(setCalls[1], 11761013, "none uses job config default id")
+assert_equal(doneValues[1], true, "none step done")
+local foundNoneDone = false
+for _, line in ipairs(ammoLogs) do
+  if string.find(line, "BOSS_PRESETS_AMMO done key=bossNone item=none(11761013)", 1, true) then foundNoneDone = true end
+end
+assert(foundNoneDone, "none done log")
+
+setCalls = {}
+doneValues = {}
+BagMainModel.arrow_type = 11761013
+noneSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+assert_equal(#setCalls, 0, "no SetArrowType when already none")
+assert_equal(doneValues[1], true, "already-none soft-skips")
+
+setCalls = {}
+doneValues = {}
+ammoLogs = {}
+BagMainModel.arrow_type = 11832001
+local savedDefault = JobSpecialSwitchButtonConfig[3][5]
+JobSpecialSwitchButtonConfig[3][5] = nil
+noneSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+JobSpecialSwitchButtonConfig[3][5] = savedDefault
+assert_equal(#setCalls, 0, "no SetArrowType when default config missing")
+assert_equal(doneValues[1], true, "missing default soft-skips")
+local foundNoDefault = false
+for _, line in ipairs(ammoLogs) do
+  if string.find(line, "BOSS_PRESETS_AMMO skip key=bossNone item=none(?) reason=no-default", 1, true) then foundNoDefault = true end
+end
+assert(foundNoDefault, "missing default skip log")
+
 return "BOSS PRESETS STORAGE TESTS PASSED"
 '''
 )

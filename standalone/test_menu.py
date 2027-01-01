@@ -37,7 +37,7 @@ def strip_ansi(text: str) -> str:
 def make_meta() -> dict:
     return {
         "name": "rotnw-semicolon",
-        "featureVersion": "1.1.0",
+        "featureVersion": "1.2.0",
         "targetRelativePath": str(REL),
         "stockGameBundleSha256": [digest(STOCK)],
         "baseBundleSha256": digest(STOCK),
@@ -103,7 +103,7 @@ def main() -> int:
 
         # 2. Rendered frame layout, selection and color equivalence.
         entries_for_render = [
-            {"tone": "good", "text": "Loader status: Absorb After Boss installed (v1.1.0)"},
+            {"tone": "good", "text": "Loader status: Absorb After Boss installed (v1.2.0)"},
             {"tone": "dim", "text": "Game folder: C:/Users/Test/AppData/Roaming/gnjoy/roworldsea"},
             {"tone": "info", "text": "Original loader backup: available"},
         ]
@@ -111,7 +111,7 @@ def main() -> int:
             meta, None, 0, color=False, unicode=True, width=100, entries=entries_for_render
         )
         lines = plain.splitlines()
-        assert lines[0].startswith("─ rotnw-semicolon v1.1.0 "), lines[0]
+        assert lines[0].startswith("─ rotnw-semicolon v1.2.0 "), lines[0]
         assert len(lines[0]) == 98, len(lines[0])
         assert lines[1].startswith("╭─ Status "), lines[1]
         assert len(lines[1]) == 88, len(lines[1])
@@ -141,7 +141,7 @@ def main() -> int:
         ascii_frame = app.render_menu(
             meta, None, 0, color=False, unicode=False, width=100, entries=entries_for_render
         )
-        assert ascii_frame.startswith("- rotnw-semicolon v1.1.0 "), ascii_frame
+        assert ascii_frame.startswith("- rotnw-semicolon v1.2.0 "), ascii_frame
         assert "+- Status " in ascii_frame, ascii_frame
         assert " Up/Down move   ENTER select   ESC exit" in ascii_frame, ascii_frame
         assert "> Install / update to this version" in ascii_frame, ascii_frame
