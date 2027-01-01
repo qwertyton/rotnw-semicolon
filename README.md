@@ -1,4 +1,4 @@
-# rotnw-semicolon (v1.0.0)
+# rotnw-semicolon (v1.1.0)
 
 โปรแกรม mod loader + installer แบบ standalone ของ **rotnw-semicolon** (ไม่ต้องติดตั้ง BetterRTNW ก่อน):
 
@@ -31,7 +31,7 @@
 - ใน **Boss Presets** และ **Hotkey Presets** ทุก preset มีแถว **Rune** (ปุ่ม **Select**)
   ให้เลือก **preset ของ Rune Engine ในเกม** (รายชื่อ preset ที่มีในเกม) หรือเลือก **None**
 - กด **Apply** (หรือ Auto switch / hotkey) ระบบจะสลับ Rune Engine ตามลำดับ **หลังสุด**:
-  Cards → Special Skills → Absorb → Rune
+  Cards → Special Skills → Ammo/Element → Absorb → Rune
 - ถ้าไม่ได้ตั้ง Rune ไว้ จะข้าม (log `BOSS_PRESETS_RUNE skip ... reason=not-set`)
 - ถ้า preset ของเกมที่เก็บไว้ไม่มีอยู่แล้ว / ถูกล็อก / สลับไม่สำเร็จ จะ **คง rune เดิม** ไว้
   และเขียน log `BOSS_PRESETS_RUNE skip ... reason=preset-missing|locked|rejected`
@@ -39,6 +39,22 @@
   แบบเงียบ (ไม่เด้งข้อความแจ้ง) และเคารพ Guild Gate / ช่วงที่ Apply กำลังทำงาน
 - สำเร็จจะเห็น log `BOSS_PRESETS_RUNE done key=<key> name=<ชื่อ preset> id=<schemeId>`
 - ข้อมูลเก็บในช่อง `r` ของ preset (ชื่อ preset ของเกม) แยกตาม playerId เหมือนเดิม
+
+## Ammo / Element Preset
+
+- ใน **Boss Presets** และ **Hotkey Presets** มีช่อง **Ammo / Element** เป็นไอคอนสี่เหลี่ยมเล็ก ๆ แบบเดียวกับ Special Skills
+  - แสดงไอคอนลูกธนู / กระสุน / ไอเทมสลับธาตุของรายการที่เลือกอยู่ (ยังไม่เลือกแสดง `+`)
+  - กดไอคอนเพื่อเปิด picker เป็นกริดไอคอนของตัวเลือกตามอาชีพปัจจุบัน + ช่อง **Keep current**
+- รายการตัวเลือกมาจาก `JobSpecialSwitchButtonConfig`:
+  - Archer (401) และสายต่อยอด → ลูกธนู
+  - Gunslinger (801) และสายต่อยอด → กระสุน
+  - อาชีพอื่น ๆ / default (101) → ไอเทมสลับธาตุอาวุธ 4 ธาตุ
+- ข้อมูลเก็บในช่อง `e` ของ preset (`itemId`; ไม่มีค่า = Keep)
+- กด Apply จะสลับรายการนี้ **หลัง Cards/Special Skills และก่อน Absorb** โดยเรียก
+  `BagMainController:SetArrowType(itemId)` และรอ event `OnReceiveArrowTypeData`
+  (timeout 1.5 วินาที)
+- ถ้าไอเทมไม่พอ / มีรายการเดิมอยู่แล้ว / เกมไม่ตอบรับ จะข้ามแบบไม่ทำให้ Apply ล้มทั้งชุด
+  พร้อม log `BOSS_PRESETS_AMMO skip ...`; สำเร็จจะเห็น `BOSS_PRESETS_AMMO done key=<key> item=<itemId>`
 
 ## Boss Presets Auto Switch (v0.9.2+)
 
@@ -219,13 +235,18 @@
 D:\rotnw-semicolon\
 ```
 
-เปิดใช้งานโดยดับเบิลคลิก `rotnw-semicolon.cmd` แล้วเลือกเมนู:
+เปิดใช้งานโดยดับเบิลคลิก `rotnw-semicolon.cmd` แล้วเลือกเมนูด้วยปุ่ม `↑/↓` และ `Enter`
+(`Esc` เพื่อออก, กดตัวเลข 1-5 เพื่อเลือกรายการ หรือ 0 เพื่อเลือก Exit แล้วกด Enter):
 
 1. ติดตั้ง / อัปเกรดเป็นรุ่นนี้
 2. ตรวจสอบ / อัปเดตออนไลน์จาก GitHub
 3. ถอนการติดตั้ง (คืน loader เดิม: loader ต้นฉบับเกม หรือ loader ของ BetterRTNW ถ้ามีอยู่ก่อนติดตั้ง)
 4. เปลี่ยนโฟลเดอร์เกม
 5. ตรวจสอบสถานะและ SHA-256 แบบละเอียด
+6. Exit
+
+หน้าจอเมนูมีกล่อง Status ด้านบนแบบ BetterRTNW แสดงสถานะ loader, โฟลเดอร์เกม และไฟล์สำรอง
+ถ้ารันแบบไม่มี console โต้ตอบ (เช่น pipe ผ่านสคริปต์) จะใช้เมนูพิมพ์ตัวเลข `1-5, 0` แบบเดิม
 
 รายละเอียดทั้งหมดอยู่ใน `อ่านก่อนใช้.txt` ในโฟลเดอร์ standalone
 
@@ -242,7 +263,7 @@ D:\rotnw-semicolon\
 
 แหล่งอัปเดต: `https://github.com/qwertyton/rotnw-semicolon`
 
-- เมนู `2` ใน `rotnw-semicolon.cmd` หรือ `Update.cmd` จะเรียก
+- รายการ `Check / install online update from GitHub` (หรือเมนู `2`) ใน `rotnw-semicolon.cmd` หรือ `Update.cmd` จะเรียก
   `rotnw-semicolon.exe --update` เพื่อตรวจ `releases/latest` ผ่าน GitHub API
 - ถ้ามีเวอร์ชันใหม่ จะดาวน์โหลด `rotnw-semicolon.exe` จาก Release
   ตรวจ SHA-256 จาก `version.json` / Release asset digest / `SHA256SUMS.txt`
@@ -339,6 +360,11 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - 2026-12-19: build v0.4.6 เพิ่มระบบอัปเดตออนไลน์ผ่าน GitHub
   `https://github.com/qwertyton/rotnw-semicolon` พร้อม `version.json` และตรวจ SHA-256
 - 2026-12-20: build v0.4.7 เปลี่ยนข้อความเมนูและข้อความในโปรแกรม standalone เป็นภาษาอังกฤษทั้งหมด
+- 2027-01-01: build v1.1.0 เพิ่ม **Ammo / Element Preset** ใน Boss Presets และ Hotkey Presets
+  เป็นไทล์ไอคอนสี่เหลี่ยมแบบ Special Skills (ลูกธนู/กระสุน/ไอเทมสลับธาตุตามอาชีพ)
+  กดเปิด picker กริดไอคอน + Keep current, Apply หลัง Special Skills ก่อน Absorb
+  (`BagMainController:SetArrowType` + `OnReceiveArrowTypeData`); ปรับเมนู standalone
+  เป็นกล่อง Status แบบ BetterRTNW เลือกด้วยปุ่มลูกศร + Enter และเพิ่ม Exit
 - 2026-12-31: build v1.0.0 เปลี่ยนเป็น standalone loader ของ rotnw-semicolon ไม่ต้องพึ่ง BetterRTNW,
   รวมฟีเจอร์ BetterRTNW ครบ 21 ฟีเจอร์, ติดตั้งบนเกมสดได้ทันที, Settings tab ชื่อ Semicolon,
   log `rotnw-semicolon.log`, build ได้เองด้วย `build.cmd` (vendored Lua 5.4.4 + portable Python)
@@ -499,20 +525,21 @@ BOSS_PRESETS_ABSORB rpc failed ...
 - `standalone\test_updater.py` - ทดสอบระบบอัปเดตออนไลน์ด้วย GitHub API จำลอง
 - `standalone\readme_th.txt` - template คู่มือในชุด standalone
 
-### Hash สำคัญของ build ปัจจุบัน (v1.0.0)
+### Hash สำคัญของ build ปัจจุบัน (v1.1.0)
 
 - Stock game bundle SHA-256:
   `C6D06F8ECDEAE2B3827F7DDE665C82E7D4B902B40109EEE32A2FF563604FA2F9` (size 77175)
 - Original game Main.lua SHA-256:
   `E390E4F9F3F9428876A983FF005D40208A0ABBAB7A26D18135C42B08CC28F6F8` (size 18919)
 - Patched standalone bundle SHA-256:
-  `0A6F944C979E928977EC5110338005B69A59F1AB4255CBC26ED0C114C2A92BC7`
-  (size 480683)
+  `3CFDDC9A85B580F8876F64726F7F93E7E0F1490CAF463B6D4A8971CD60D11015`
+  (size 487607)
 - Loader chunk SHA-256/size:
   `loaderChunkSha256` / `loaderChunkSize` ใน `dist\patch.json`
 - Standalone EXE SHA-256: ดู `D:\rotnw-semicolon\SHA256SUMS.txt` ของ build ล่าสุด
 - Legacy BetterRTNW loader hashes ที่อัปเกรดได้: `C025E42F...`, `BB6573D4...`, `BDB28B7C...`
 - Legacy/pre-release loader hashes ที่อัปเกรดได้:
+  - `0A6F944C979E928977EC5110338005B69A59F1AB4255CBC26ED0C114C2A92BC7` (v1.0.0, 2026-12-31)
   - `B2C869E07551FE771A99EF21C3AF889A5D34CB63C71B4CC283D724572CDA78E6` (v0.10.0 fix, 2026-12-31)
   - `7A5A2B235A69DA857CE8004F2B6772EE73E2E6B52C81053CA1D86CCA323EDF1F` (v0.10.0)
   - `EA55A12D340725768EAB9F4A7B18428ECEFE2B0DA0A30D5A46B1EC885F579C89` (v0.9.9)

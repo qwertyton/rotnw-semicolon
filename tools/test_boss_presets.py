@@ -464,6 +464,138 @@ assert_equal(tdata.t[1].n, "Boss A", "persisted template name")
 assert_equal(tdata.t[1].p.p["8"][1], "a10", "persisted template plan")
 assert_equal(M.AbsorbTemplateAt(10).name, "Boss C", "last copied template")
 
+-- Ammo / Element options follow the current job and JobSpecialSwitchButtonConfig.
+-- (picked from the live game JobSpecialSwitchButtonConfig rows)
+ItemConfig = {}
+for i, id in ipairs({11832001, 11834001, 11835001, 11835002, 11835003, 11835004, 11835006}) do
+  ItemConfig[id] = {Icon = "icon_arrow_" .. tostring(i), Name = "Arrow " .. tostring(i)}
+end
+for i, id in ipairs({11839002, 11839003, 11839004, 11839007, 11839005, 11839006}) do
+  ItemConfig[id] = {Icon = "icon_bullet_" .. tostring(i), Name = "Bullet " .. tostring(i)}
+end
+for i, id in ipairs({11761009, 11761010, 11761011, 11761012}) do
+  ItemConfig[id] = {Icon = "icon_element_" .. tostring(i), Name = "Element " .. tostring(i)}
+end
+JobSpecialSwitchButtonConfig = {
+  [1] = {[2] = 401, [4] = {11832001, 11834001, 11835001, 11835002, 11835003, 11835004, 11835006}, [5] = 11831001},
+  [2] = {[2] = 801, [4] = {11839002, 11839003, 11839004, 11839007, 11839005, 11839006}, [5] = 11839001},
+  [3] = {[2] = 101, [4] = {11761009, 11761010, 11761011, 11761012}, [5] = 11761013, [6] = 1},
+}
+PlayerConfig = {
+  [412] = {[65] = 401, [66] = {413}},
+  [812] = {[65] = 801, [66] = {813}},
+}
+RoleInfoModel.playerData.jobData = {jobId = 401}
+local archerOptions = M.AmmoOptions()
+assert_equal(#archerOptions, 7, "archer arrow option count")
+assert_equal(archerOptions[1].itemId, 11832001, "archer first arrow")
+assert_equal(archerOptions[1].icon, "icon_arrow_1", "archer first arrow icon")
+assert_equal(archerOptions[1].name, "Arrow 1", "archer first arrow name")
+RoleInfoModel.playerData.jobData.jobId = 412
+assert_equal(#M.AmmoOptions(), 7, "hunter inherits archer arrows")
+RoleInfoModel.playerData.jobData.jobId = 801
+local gunOptions = M.AmmoOptions()
+assert_equal(#gunOptions, 6, "gunslinger bullet option count")
+assert_equal(gunOptions[1].itemId, 11839002, "gunslinger first bullet")
+RoleInfoModel.playerData.jobData.jobId = 812
+assert_equal(#M.AmmoOptions(), 6, "rebel inherits gunslinger bullets")
+RoleInfoModel.playerData.jobData.jobId = 201
+local otherOptions = M.AmmoOptions()
+assert_equal(#otherOptions, 4, "other jobs fall back to element options")
+assert_equal(otherOptions[1].itemId, 11761009, "default element first item")
+RoleInfoModel.playerData.jobData.jobId = 101
+assert_equal(#M.AmmoOptions(), 4, "novice element options")
+
+-- Ammo item is stored per preset, survives reload and marks hotkeys configured.
+assert_equal(M.Ammo("bossAmmo"), nil, "ammo unset by default")
+assert_equal(M.SetAmmo("bossAmmo", 11832001), 11832001, "ammo set")
+assert_equal(M.Ammo("bossAmmo"), 11832001, "ammo stored")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert_equal(data.b.bossAmmo.e, 11832001, "ammo persisted")
+assert(data.b.bossAmmo.c ~= nil and data.b.bossAmmo.s ~= nil, "ammo row keeps card/stunt tables")
+assert_equal(M.SetAmmo("bossAmmo", "bad"), nil, "invalid ammo clears")
+assert_equal(M.Ammo("bossAmmo"), nil, "invalid ammo cleared")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert(not data.b.bossAmmo, "ammo-only row dropped after clearing")
+M.SetAmmo("hk:3", 11839002)
+assert_equal(M.HotkeyConfigured(3), true, "ammo-only hotkey configured")
+data = JsonDecode(PREFS["BRTNW_BossPresets_54321"])
+assert_equal(data.b["hk:3"].e, 11839002, "hotkey ammo persisted")
+M.SetAmmo("hk:3", nil)
+assert_equal(M.HotkeyConfigured(3), false, "clearing ammo unconfigures empty hotkey")
+
+-- Plan builders include the ammo item.
+local oldAmmoStunts, oldAmmoCards = M.PlanStunts, M.PlanCards
+M.PlanStunts = function() return {rows = {}, pairs = {}} end
+M.PlanCards = function() return {rows = {}, moves = {}} end
+XHElementsType = {k_Neutral = 1}
+XHRaceType = {k_Human = 1}
+XHBodyType = {k_Normal = 1}
+XHMonsterType = {k_Player = 1}
+M.SetAmmo("bossAmmo", 11832001)
+assert_equal(M.Plan({key = "bossAmmo"}).ammo, 11832001, "boss plan ammo")
+M.SetAmmo("hk:4", 11761009)
+assert_equal(M.PlanHotkey(4).ammo, 11761009, "hotkey plan ammo")
+M.PlanStunts, M.PlanCards = oldAmmoStunts, oldAmmoCards
+
+-- Apply step calls BagMainController:SetArrowType and waits for the model event.
+local ammoLogs, setCalls, doneValues = {}, {}, {}
+BRTNW.Log = function(msg) ammoLogs[#ammoLogs + 1] = tostring(msg) end
+BagMainModel = {
+  arrow_type = 11831001,
+  count = 1,
+  GetArrowType = function(self) return self.arrow_type end,
+  GetItemNumByConfigID = function(self, itemId) return self.count end,
+}
+EventDefine = {OnReceiveArrowTypeData = "arrowType"}
+local arrowListeners = {}
+Dispatcher = {
+  AddEventListener = function(event, fn) arrowListeners[#arrowListeners + 1] = fn end,
+  RemoveEventListener = function(event, fn)
+    for i = #arrowListeners, 1, -1 do
+      if arrowListeners[i] == fn then table.remove(arrowListeners, i) end
+    end
+  end,
+}
+BagMainController = {
+  SetArrowType = function(self, itemId)
+    setCalls[#setCalls + 1] = itemId
+    BagMainModel.arrow_type = itemId
+    for _, fn in ipairs(arrowListeners) do fn() end
+  end,
+}
+XHBattleMain = {AddTimer = function() return true end}
+assert_equal(M.SetAmmo("bossAmmo", 11832001), 11832001, "ammo set for step")
+local steps = M.Steps({key = "bossAmmo", ammo = 11832001, stunts = {pairs = {}}, cards = {moves = {}}})
+assert_equal(#steps, 1, "ammo step added")
+steps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+assert_equal(#setCalls, 1, "SetArrowType called once")
+assert_equal(setCalls[1], 11832001, "SetArrowType item id")
+assert_equal(doneValues[1], true, "ammo step done")
+local foundDone = false
+for _, line in ipairs(ammoLogs) do
+  if string.find(line, "BOSS_PRESETS_AMMO done key=bossAmmo item=11832001", 1, true) then foundDone = true end
+end
+assert(foundDone, "ammo done log")
+assert_equal(#M.Steps({key = "bossAmmo", stunts = {pairs = {}}, cards = {moves = {}}}), 0, "no ammo step when unset")
+
+-- Missing item or same item is skipped without failing Apply.
+setCalls = {}
+doneValues = {}
+BagMainModel.arrow_type = 11831001
+BagMainModel.count = 0
+local zeroSteps = M.Steps({key = "bossAmmo", ammo = 11832001, stunts = {pairs = {}}, cards = {moves = {}}})
+zeroSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+assert_equal(#setCalls, 0, "no SetArrowType when item count is zero")
+assert_equal(doneValues[1], true, "missing item soft-skips")
+doneValues = {}
+BagMainModel.count = 1
+BagMainModel.arrow_type = 11832001
+local sameSteps = M.Steps({key = "bossAmmo", ammo = 11832001, stunts = {pairs = {}}, cards = {moves = {}}})
+sameSteps[1](function(ok) doneValues[#doneValues + 1] = ok end)
+assert_equal(#setCalls, 0, "no SetArrowType when already selected")
+assert_equal(doneValues[1], true, "already-selected soft-skips")
+
 return "BOSS PRESETS STORAGE TESTS PASSED"
 '''
 )

@@ -71,6 +71,9 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
   ตอนยืนยันผล move, final audit หลังจบทุกช่อง (log `verify slot=...`, `verify=ok` หรือ
   `verify=mismatch` และลองซ้ำ 1 รอบถ้ามี move ค้าง), เรียง Weapon (5) กับ Off-Hand (6/6a)
   ให้อาวุธสีคุณภาพสูงกว่า (แดง > ส้ม > ม่วง > ฟ้า > เขียว) ทำก่อน
+- v1.1.0: เพิ่ม Ammo / Element Preset (ไอคอนลูกธนู/กระสุน/ไอเทมสลับธาตุใน Boss Presets และ Hotkey Presets,
+  เลือกผ่าน picker, Apply หลัง Special Skills และก่อน Absorb) และปรับเมนู standalone เป็นแบบ BetterRTNW
+  (กล่อง Status ด้านบน, เลือกด้วยปุ่มลูกศร + Enter, เพิ่ม Exit)
 - v1.0.0: เปลี่ยนเป็น loader ของ rotnw-semicolon เอง ไม่ต้องพึ่ง BetterRTNW,
   รวมฟีเจอร์ BetterRTNW ครบ 21 ฟีเจอร์, ติดตั้งบนเกมสดได้ทันที (สำรอง/คืน loader ต้นฉบับเกม),
   Settings tab ชื่อ Semicolon, log ไฟล์ `rotnw-semicolon.log`
@@ -102,12 +105,27 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 วิธีใช้
 --------------------------------------------------------------------
 1. ดับเบิลคลิก rotnw-semicolon.cmd
-2. เลือกเมนู 1 เพื่อติดตั้ง (ถ้าเคยติดตั้งรุ่นเก่าหรือรุ่นทดสอบก่อนหน้าอยู่ จะอัปเกรดให้)
+2. เลือกรายการ Install / update to this version แล้วกด Enter (ถ้าเคยติดตั้งรุ่นเก่าหรือรุ่นทดสอบก่อนหน้าอยู่ จะอัปเกรดให้)
 3. ปิดเกมให้สนิทแล้วเปิดใหม่ (ถ้าเกมเปิดอยู่โปรแกรมจะไม่ยอมติดตั้ง)
 4. เข้าเกม เปิด Boss Presets เลือก Boss Preset แล้วกด Configure ที่แถว Absorb เพื่อตั้ง Absorb Plan (ไม่บังคับ)
 5. กด Apply ในหน้า Boss Presets ระบบจะโอน traits ตาม Absorb Plan (หรือแผน Apocalypse Auto ของ scheme ปัจจุบันถ้าไม่ได้ตั้ง) โดยไม่ต้องเปิดหน้า Apocalypse Absorb
 
 เมนูในโปรแกรม
+หน้าตาแบบ BetterRTNW: มีกล่อง Status ด้านบน และเลือกเมนูด้วยปุ่มลูกศร
+  ↑ / ↓ = เลื่อนรายการ
+  Enter = ยืนยันรายการที่เลือก
+  Esc   = ออก
+  1-5   = เลือกรายการที่ 1-5 ทันที, 0 = เลือก Exit (แล้วกด Enter เพื่อยืนยัน)
+รายการในเมนู:
+  Install / update to this version
+  Check / install online update from GitHub
+  Uninstall (restore original loader)
+  Change game folder
+  Detailed status and verification
+  Exit
+
+ถ้าโปรแกรมถูกรันโดยไม่มีหน้าจอ console แบบโต้ตอบ (เช่น pipe ผ่านสคริปต์)
+จะใช้เมนูพิมพ์ตัวเลขแบบเดิม:
   1 = Install / update to this version
   2 = Check / install online update from GitHub
   3 = Uninstall (restore original loader)
@@ -121,7 +139,7 @@ rotnw-semicolon v{{VERSION}} - วิธีใช้งาน
 ค่าเริ่มต้นคือ:
   %APPDATA%\gnjoy\roworldsea
 โปรแกรมจะค้นหาไฟล์ loader ใต้โฟลเดอร์นี้ทั้งแบบ v6 และ v7 โดยอัตโนมัติ
-ถ้าเกมอยู่ที่อื่น ให้เลือกเมนู 4 แล้ววางโฟลเดอร์เกม เช่น
+ถ้าเกมอยู่ที่อื่น ให้เลือกรายการ Change game folder แล้ววางโฟลเดอร์เกม เช่น
   C:\Users\ชื่อผู้ใช้\AppData\Roaming\gnjoy\roworldsea
 หรือวาง path ของไฟล์ .bundle โดยตรงก็ได้
 

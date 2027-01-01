@@ -35,7 +35,7 @@ REL = Path(
 def make_meta() -> dict:
     return {
         "name": "rotnw-semicolon",
-        "featureVersion": "1.0.0",
+        "featureVersion": "1.1.0",
         "targetRelativePath": str(REL),
         "stockGameBundleSha256": [digest(STOCK1), digest(STOCK2)],
         "baseBundleSha256": digest(STOCK1),

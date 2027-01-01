@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -26,7 +27,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_TITLE = "rotnw-semicolon"
 BUNDLE_FILENAME = "BRTNW_Main.bundle"
 BASE_BACKUP_FILENAME = "base-BRTNW_Main.bundle"
@@ -1289,38 +1290,307 @@ def cmd_verify(meta: dict, root_override: str | None) -> int:
     return 0 if ok else 1
 
 
-def print_short_status(meta: dict, root_override: str | None) -> None:
+def build_menu_status(meta: dict, root_override: str | None) -> list[dict[str, str]]:
+    entries: list[dict[str, str]] = []
+    root: Path | None = None
     try:
         root = game_root_for(meta, root_override)
         target = locate_target(root, meta)
         digest = sha256_file(target)
         kind = classify_digest(digest, meta)
+        tone = {
+            "patched": "good",
+            "stock": "info",
+            "base": "info",
+            "legacy": "warn",
+        }.get(kind, "error")
+        entries.append({"tone": tone, "text": f"Loader status: {kind_label(kind, meta)}"})
+        entries.append({"tone": "dim", "text": f"Game folder: {root}"})
         backup = find_valid_base_backup(meta)
-        print(f"  Game folder: {root}")
-        print(f"  Loader status: {kind_label(kind, meta)}")
         if kind in ("patched", "legacy"):
             restore = restore_backup_for(meta, digest)
             if backup_ready(restore):
-                print(f"  {restore['label'].capitalize()}: available")
+                entries.append({"tone": "info", "text": f"{restore['label'].capitalize()}: available"})
             elif restore["kind"] == "foreign":
-                print("  Previous loader backup: missing (cannot uninstall)")
+                entries.append({"tone": "error", "text": "Previous loader backup: missing (cannot uninstall)"})
             else:
-                print("  Original loader backup: missing (cannot uninstall)")
+                entries.append({"tone": "error", "text": "Original loader backup: missing (cannot uninstall)"})
         elif backup is not None:
-            print("  Original loader backup: available")
+            entries.append({"tone": "info", "text": "Original loader backup: available"})
         else:
-            print("  Original loader backup: none yet (created on install)")
-        processes = running_game_processes()
-        if processes:
-            print("  Game is running: " + ", ".join(processes) + " (close it before installing)")
+            entries.append({"tone": "dim", "text": "Original loader backup: none yet (created on install)"})
     except AppError as exc:
         first_line = str(exc).splitlines()[0]
-        print(f"  Not ready: {first_line}")
+        entries.append({"tone": "warn", "text": f"Not ready: {first_line}"})
+        if root is not None:
+            entries.append({"tone": "dim", "text": f"Game folder: {root}"})
+    processes = running_game_processes()
+    if processes:
+        entries.append({"tone": "warn", "text": "Game is running: " + ", ".join(processes) + " (close it before installing)"})
+    return entries
+
+
+def print_short_status(meta: dict, root_override: str | None) -> None:
+    for entry in build_menu_status(meta, root_override):
+        print(f"  {entry['text']}")
 
 
 # ---------------------------------------------------------------------------
 # Interactive menu
 # ---------------------------------------------------------------------------
+
+MENU_ACTIONS = (
+    ("install", "Install / update to this version"),
+    ("update", "Check / install online update from GitHub"),
+    ("uninstall", "Uninstall (restore original loader)"),
+    ("change_root", "Change game folder"),
+    ("verify", "Detailed status and verification"),
+    ("exit", "Exit"),
+)
+
+
+def enable_virtual_terminal() -> bool:
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetStdHandle.restype = ctypes.c_void_p
+        kernel32.GetStdHandle.argtypes = [ctypes.c_int]
+        kernel32.GetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        kernel32.SetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        handle = kernel32.GetStdHandle(-11)
+        if not handle:
+            return False
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        if mode.value & 0x0004:
+            return True
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004))
+    except Exception:
+        return False
+
+
+def tui_available() -> bool:
+    if os.environ.get("ROTNW_PLAIN_MENU", "").strip() == "1":
+        return False
+    try:
+        if not (sys.stdin and sys.stdout and sys.stdin.isatty() and sys.stdout.isatty()):
+            return False
+    except Exception:
+        return False
+    if os.name == "nt":
+        try:
+            import msvcrt  # noqa: F401
+        except Exception:
+            return False
+        return enable_virtual_terminal()
+    try:
+        import termios  # noqa: F401
+        import tty  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _style(text: str, code: str, color: bool) -> str:
+    if not color or not code:
+        return text
+    return f"\x1b[{code}m{text}\x1b[0m"
+
+
+def _truncate_display(text: str, width: int, unicode: bool) -> str:
+    if width <= 0:
+        return ""
+    if len(text) <= width:
+        return text
+    if width == 1:
+        return text[:1]
+    ellipsis = "…" if unicode else "..."
+    if len(ellipsis) >= width:
+        return ellipsis[:width]
+    return text[: width - len(ellipsis)] + ellipsis
+
+
+def render_menu(
+    meta: dict,
+    root_override: str | None,
+    selected: int,
+    *,
+    color: bool = True,
+    unicode: bool = True,
+    width: int | None = None,
+    entries: list[dict[str, str]] | None = None,
+) -> str:
+    if entries is None:
+        entries = build_menu_status(meta, root_override)
+    columns = width if width is not None else shutil.get_terminal_size(fallback=(100, 30)).columns
+    available = max(12, columns - 2)
+    box_width = min(88, available)
+    inner_width = max(4, box_width - 4)
+    h = "─" if unicode else "-"
+    tl, tr, bl, br, v = ("╭", "╮", "╰", "╯", "│") if unicode else ("+", "+", "+", "+", "|")
+    border_code = "90"
+
+    def border(text: str) -> str:
+        return _style(text, border_code, color)
+
+    title_width = len(APP_TITLE) + 1 + len(f"v{APP_VERSION}")
+    rule_after = available - title_width - 3
+    if rule_after >= 0:
+        lines = [
+            _style(h, "96", color)
+            + " "
+            + _style(APP_TITLE, "1;96", color)
+            + " "
+            + _style(f"v{APP_VERSION}", "90", color)
+            + " "
+            + _style(h * rule_after, "96", color)
+        ]
+    else:
+        lines = [_style(_truncate_display(f"{h} {APP_TITLE} v{APP_VERSION}", available, unicode), "1;96", color)]
+
+    top_dashes = max(0, box_width - 11)
+    lines.append(
+        border(tl + h + " ")
+        + _style("Status", "1;96", color)
+        + border(" " + h * top_dashes + tr)
+    )
+    tone_colors = {
+        "info": ("96", "97"),
+        "good": ("92", "92"),
+        "dim": ("90", "90"),
+        "warn": ("93", "93"),
+        "error": ("91", "91"),
+    }
+    for index, entry in enumerate(entries):
+        tone = entry.get("tone", "info")
+        marker_code, text_code = tone_colors.get(tone, tone_colors["info"])
+        if index == 0:
+            marker = "●" if unicode else "*"
+        elif tone in ("warn", "error"):
+            marker = "!"
+        else:
+            marker = " "
+        text = _truncate_display(entry.get("text", ""), inner_width - 2, unicode)
+        padding = " " * max(0, inner_width - 2 - len(text))
+        body = _style(marker, marker_code, color) + " " + _style(text, text_code, color) + padding
+        lines.append(border(v) + " " + body + " " + border(v))
+    lines.append(border(bl + h * max(0, box_width - 2) + br))
+    lines.append("")
+
+    if color:
+        arrow = "↑↓" if unicode else "UP/DN"
+        legend = (
+            " "
+            + _style(arrow, "30;106", color)
+            + " "
+            + _style("move", "90", color)
+            + "   "
+            + _style("ENTER", "30;106", color)
+            + " "
+            + _style("select", "90", color)
+            + "   "
+            + _style("ESC", "30;47", color)
+            + " "
+            + _style("exit", "90", color)
+        )
+    else:
+        arrow = "↑↓" if unicode else "Up/Down"
+        legend = f" {arrow} move   ENTER select   ESC exit"
+    lines.append(legend)
+    lines.append("")
+    lines.append(_style(_truncate_display("Choose an action", available, unicode), "1;96", color))
+    lines.append("")
+    label_width = max(1, available - 2)
+    for index, (_key, label) in enumerate(MENU_ACTIONS):
+        shown = _truncate_display(label, label_width, unicode)
+        if index == selected:
+            lines.append(_style("> ", "1;96", color) + _style(shown, "1;96", color))
+        else:
+            lines.append("  " + _style(shown, "97", color))
+    return "\n".join(lines)
+
+
+def decode_menu_key(first: str, second: str | None = None) -> str:
+    if first in ("\x00", "\xe0"):
+        return {"H": "up", "P": "down", "K": "left", "M": "right"}.get(second or "", "")
+    if first in ("\r", "\n"):
+        return "enter"
+    if first == "\x1b":
+        return "esc"
+    if first == "\x03":
+        return "interrupt"
+    if first in ("k", "K"):
+        return "up"
+    if first in ("j", "J"):
+        return "down"
+    if first in ("q", "Q"):
+        return "exit"
+    if first in "012345":
+        return "digit:" + first
+    return ""
+
+
+def next_menu_selection(index: int, key: str, count: int) -> int:
+    if key == "up":
+        return (index - 1) % count
+    if key == "down":
+        return (index + 1) % count
+    if key.startswith("digit:"):
+        try:
+            digit = int(key.split(":", 1)[1])
+        except ValueError:
+            return index
+        if digit == 0:
+            return count - 1
+        if 1 <= digit <= count - 1:
+            return digit - 1
+    return index
+
+
+def read_menu_key() -> str:
+    if os.name == "nt":
+        import msvcrt
+
+        first = msvcrt.getwch()
+        if first in ("\x00", "\xe0"):
+            second = msvcrt.getwch()
+            return decode_menu_key(first, second)
+        return decode_menu_key(first)
+    fd = sys.stdin.fileno()
+    import select
+    import termios
+    import tty
+
+    old = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        first_b = os.read(fd, 1)
+        if first_b == b"\x1b":
+            if not select.select([fd], [], [], 0.05)[0]:
+                return "esc"
+            second_b = os.read(fd, 1)
+            if second_b in (b"[", b"O"):
+                third = os.read(fd, 1)
+                return {b"A": "up", b"B": "down"}.get(third, "")
+            return "esc"
+        return decode_menu_key(first_b.decode("utf-8", errors="ignore"))
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def wait_for_continue() -> None:
+    print("\nPress Enter to return to the menu...")
+    sys.stdout.flush()
+    while True:
+        key = read_menu_key()
+        if key in ("enter", "esc", "exit"):
+            return
+        if key == "interrupt":
+            raise KeyboardInterrupt
 
 
 def ask_yes_no(prompt: str) -> bool:
@@ -1345,7 +1615,7 @@ def install_from_menu(meta: dict, root_override: str | None, allow_running: bool
         return 1
 
 
-def interactive_menu(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
+def interactive_menu_plain(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
     current_override = root_override
     while True:
         print()
@@ -1395,6 +1665,71 @@ def interactive_menu(meta: dict, root_override: str | None, allow_running: bool 
             print(f"\n[ERROR] {exc}")
         except Exception as exc:  # keep the menu alive for unexpected failures
             print(f"\n[UNEXPECTED ERROR] {exc}")
+
+
+def interactive_menu_tui(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
+    current_override = root_override
+    selected = 0
+    count = len(MENU_ACTIONS)
+    out = sys.stdout
+    try:
+        while True:
+            entries = build_menu_status(meta, current_override)
+            frame = render_menu(meta, current_override, selected, color=True, unicode=True, entries=entries)
+            out.write("\x1b[?25l\x1b[H\x1b[2J" + frame + "\n")
+            out.flush()
+            key = read_menu_key()
+            if key == "interrupt":
+                raise KeyboardInterrupt
+            if key in ("esc", "exit"):
+                return 0
+            if key in ("up", "down") or key.startswith("digit:"):
+                selected = next_menu_selection(selected, key, count)
+                continue
+            if key != "enter":
+                continue
+            action = MENU_ACTIONS[selected][0]
+            if action == "exit":
+                return 0
+            out.write("\x1b[?25h\x1b[H\x1b[2J")
+            out.flush()
+            try:
+                if action == "install":
+                    install_from_menu(meta, current_override, allow_running)
+                elif action == "update":
+                    cmd_update(meta)
+                elif action == "uninstall":
+                    if ask_yes_no("Uninstall and restore the original loader? (y/N): "):
+                        cmd_uninstall(meta, current_override, allow_running)
+                    else:
+                        print("Cancelled.")
+                elif action == "change_root":
+                    try:
+                        raw = input("Enter game folder (example: ...\\gnjoy\\roworldsea): ").strip()
+                    except (EOFError, KeyboardInterrupt):
+                        print()
+                    else:
+                        cmd_set_game_root(meta, raw)
+                        current_override = None
+                elif action == "verify":
+                    cmd_verify(meta, current_override)
+            except AppError as exc:
+                print(f"\n[ERROR] {exc}")
+            except Exception as exc:  # keep the menu alive for unexpected failures
+                print(f"\n[UNEXPECTED ERROR] {exc}")
+            wait_for_continue()
+    finally:
+        try:
+            out.write("\x1b[?25h\x1b[0m")
+            out.flush()
+        except Exception:
+            pass
+
+
+def interactive_menu(meta: dict, root_override: str | None, allow_running: bool = False) -> int:
+    if tui_available():
+        return interactive_menu_tui(meta, root_override, allow_running)
+    return interactive_menu_plain(meta, root_override, allow_running)
 
 
 # ---------------------------------------------------------------------------
